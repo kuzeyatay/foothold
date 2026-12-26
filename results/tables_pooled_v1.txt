@@ -1,0 +1,12 @@
+new batch only: 130 comparisons, 66 texts
+  Foothold             0.715 
+  MT-Bench (single)    0.646   Foothold's lead +0.069 [-0.028, +0.167]
+  MRBench-style        0.600   Foothold's lead +0.115 [+0.016, +0.214]
+  Codex five checks    0.585   Foothold's lead +0.131 [+0.045, +0.215]
+  Longer wins          0.635   Foothold's lead +0.081 [-0.027, +0.188]
+all three batches: 314 comparisons, 112 texts
+  Foothold             0.742 
+  MT-Bench (single)    0.651   Foothold's lead +0.091 [+0.026, +0.153]
+  MRBench-style        0.666   Foothold's lead +0.076 [+0.000, +0.150]
+  Codex five checks    0.632   Foothold's lead +0.110 [+0.044, +0.174]
+  Longer wins          0.661   Foothold's lead +0.081 [+0.002, +0.157]

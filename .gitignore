@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+cache/
+.url
+.venv/
+data/private/
+results/private/

@@ -1,0 +1,14 @@
+{
+ "frozen_at": "2026-12-25 19:20",
+ "judge": "gpt-6-luna, low effort",
+ "sha256": {
+  "foothold/score.py": "a7505c6707e53671489ba17c3058d1c7bf23d57315d147242249f064786177e2",
+  "foothold/rivals.py": "68e18d5d6c3601feb4c2b340f406ef02e2dad151d5bb0994b5b3d80dff01d418",
+  "foothold/weights.json": "35c400c02853219f378cb7383a0458283cba9d673d209b24a9114e7fa47ffb64",
+  "data/public/votes_test.jsonl": "021ddbde01bc246c50ea4af5a0dc65aa3f1cc238a514d3a94dee6f05f02b9a70",
+  "data/public/faults.jsonl": "a125c7d7848e3c04a78c7eb6aafd66e69cd9c437b3a2b76ce9b6a9041175b1ce",
+  "data/private/owner_picks.jsonl": "52ed0c98589551039f5eef9a9a8ae89946b0af6427e37ad44d0c70656ba3ee8d",
+  "data/raw/mrbench_pairs.jsonl": "43cc98ec7d4acf2f80ee513ef06e22bd5d5e67554a8fe492163e98e3fd41b33a",
+  "scripts/report.py": "ed106d471681df2039123b754719100f8001659ae2a083ba0b88ed698765462e"
+ }
+}

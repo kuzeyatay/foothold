@@ -1,0 +1,2 @@
+# keep every byte, so the hashes in docs/FREEZE*.json still match
+* -text

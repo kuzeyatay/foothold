@@ -1,0 +1,210 @@
+{
+ "sound above broken (the deciding measure)": {
+  "n": 130,
+  "texts": 66,
+  "methods": {
+   "Foothold 2": {
+    "right": 0.658,
+    "ci": [
+     0.564,
+     0.748
+    ]
+   },
+   "MT-Bench, 2 readings": {
+    "right": 0.692,
+    "ci": [
+     0.631,
+     0.754
+    ],
+    "lead": -0.035,
+    "lead_ci": [
+     -0.125,
+     0.054
+    ],
+    "verdict": "level"
+   },
+   "MRBench-style, 2 readings": {
+    "right": 0.623,
+    "ci": [
+     0.531,
+     0.712
+    ],
+    "lead": 0.035,
+    "lead_ci": [
+     -0.047,
+     0.116
+    ],
+    "verdict": "level"
+   },
+   "Codex five checks, 2 readings": {
+    "right": 0.596,
+    "ci": [
+     0.538,
+     0.653
+    ],
+    "lead": 0.062,
+    "lead_ci": [
+     -0.038,
+     0.162
+    ],
+    "verdict": "level"
+   },
+   "Longer wins": {
+    "right": 0.635,
+    "ci": [
+     0.558,
+     0.71
+    ],
+    "lead": 0.023,
+    "lead_ci": [
+     -0.106,
+     0.148
+    ],
+    "verdict": "level"
+   },
+   "Reading grade (lower wins)": {
+    "right": 0.281,
+    "ci": [
+     0.219,
+     0.344
+    ],
+    "lead": 0.377,
+    "lead_ci": [
+     0.252,
+     0.5
+    ],
+    "verdict": "Foothold 2 better"
+   },
+   "control: MT-Bench + MRBench-style": {
+    "right": 0.665,
+    "ci": [
+     0.576,
+     0.75
+    ],
+    "lead": -0.008,
+    "lead_ci": [
+     -0.08,
+     0.062
+    ],
+    "verdict": "level"
+   },
+   "control: Foothold, 1 reading": {
+    "right": 0.715,
+    "ci": [
+     0.63,
+     0.8
+    ],
+    "lead": -0.058,
+    "lead_ci": [
+     -0.137,
+     0.019
+    ],
+    "verdict": "level"
+   }
+  }
+ },
+ "harmless edit above broken": {
+  "n": 129,
+  "texts": 65,
+  "methods": {
+   "Foothold 2": {
+    "right": 0.713,
+    "ci": [
+     0.62,
+     0.8
+    ]
+   },
+   "MT-Bench, 2 readings": {
+    "right": 0.686,
+    "ci": [
+     0.613,
+     0.754
+    ],
+    "lead": 0.027,
+    "lead_ci": [
+     -0.092,
+     0.141
+    ],
+    "verdict": "level"
+   },
+   "MRBench-style, 2 readings": {
+    "right": 0.62,
+    "ci": [
+     0.535,
+     0.704
+    ],
+    "lead": 0.093,
+    "lead_ci": [
+     0.0,
+     0.182
+    ],
+    "verdict": "level"
+   },
+   "Codex five checks, 2 readings": {
+    "right": 0.609,
+    "ci": [
+     0.539,
+     0.674
+    ],
+    "lead": 0.105,
+    "lead_ci": [
+     0.019,
+     0.19
+    ],
+    "verdict": "Foothold 2 better"
+   },
+   "Longer wins": {
+    "right": 0.682,
+    "ci": [
+     0.592,
+     0.769
+    ],
+    "lead": 0.031,
+    "lead_ci": [
+     -0.1,
+     0.164
+    ],
+    "verdict": "level"
+   },
+   "Reading grade (lower wins)": {
+    "right": 0.391,
+    "ci": [
+     0.289,
+     0.496
+    ],
+    "lead": 0.322,
+    "lead_ci": [
+     0.171,
+     0.469
+    ],
+    "verdict": "Foothold 2 better"
+   },
+   "control: MT-Bench + MRBench-style": {
+    "right": 0.671,
+    "ci": [
+     0.581,
+     0.754
+    ],
+    "lead": 0.043,
+    "lead_ci": [
+     -0.046,
+     0.132
+    ],
+    "verdict": "level"
+   },
+   "control: Foothold, 1 reading": {
+    "right": 0.767,
+    "ci": [
+     0.681,
+     0.849
+    ],
+    "lead": -0.054,
+    "lead_ci": [
+     -0.138,
+     0.023
+    ],
+    "verdict": "level"
+   }
+  }
+ }
+}

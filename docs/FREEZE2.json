@@ -1,0 +1,14 @@
+{
+ "frozen_at": "2026-12-26 05:31:31",
+ "sha256": {
+  "foothold/v2.py": "191818166e4d53f705e4fcf94d14a38a339cdc174ae6eeebad93d2f20821de3f",
+  "foothold/score.py": "a7505c6707e53671489ba17c3058d1c7bf23d57315d147242249f064786177e2",
+  "foothold/rivals.py": "68e18d5d6c3601feb4c2b340f406ef02e2dad151d5bb0994b5b3d80dff01d418",
+  "foothold/weights.json": "35c400c02853219f378cb7383a0458283cba9d673d209b24a9114e7fa47ffb64",
+  "scripts/build_v2_texts.py": "704ee0c624986a96e31fe8405b25c09702c19c1a23cdb4edcbb8d92df8a36b51",
+  "scripts/run_v2.py": "85c8be6c8de614d6a429f394faa7441d69742813a2e23312be19c7b46c210c3a",
+  "scripts/report_v2.py": "cf45ec063bc67ee35dedb3ce67d817fca5260f79dfc848e0e5c68b1e17eb802a",
+  "data/public/faults_v2.jsonl": "35c2a418d9950899204d0843c8bf15a781305a7354b7b20153c66b5bbe2b1100"
+ },
+ "texts_frozen_at": "2026-12-26 05:45:11"
+}

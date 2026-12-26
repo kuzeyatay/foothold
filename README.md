@@ -1,0 +1,106 @@
+# Foothold
+
+**Does an explanation give its reader somewhere to stand at every step?**
+
+Foothold is a benchmark for explanations. A language model reads a text once, from top to bottom, as one reader you
+describe. It quotes each place where that reader gets lost, and code turns the reading into a score from 0 to 100. It works on chat
+answers, study notes, textbook passages and encyclopedia entries.
+
+```
+$ python -m foothold "Why does a heavy ship float while a small stone sinks?" ship.md --reads 1
+
+Foothold 36 of 100  (readings: 36)
+
+  answers  2.0 of 4   deals with what was actually asked, all of it
+  chain    2.0 of 4   each step gives the reason for the next, so the result feels bound to happen
+  shown    1.0 of 4   a case, number, picture or worked step makes the mechanism visible and is carried through
+  ...
+
+Where the reader loses footing (first reading):
+  [2] TERM: "The metacentre then stays above the centre"
+      Metacentre and centre of gravity are undefined, and their role is unexplained.
+  [2] JUMP: "A stone moves little water, so it sinks."
+      It skips the key link: the stone's weight exceeds the water's upward push.
+```
+
+## Is it any good?
+It is among the leading methods in our tests. **It is not proven to be the best.**
+
+![How often each scoring method was right](results/figure_methods.png)
+
+- **Spotting planted mistakes:** right 79%, 75% and 72% of the time in three batches. It had the highest number each time,
+  but its lead over the strongest rivals was within chance in each batch.
+- **Agreeing with people:** level with MT-Bench and WildBench on public votes (62%). Always picking the longer answer
+  did as well (65%).
+- **Pointing at the problem:** in about three of four broken texts, a mark fell on the damaged words. Random marks would
+  do that about half the time.
+- **Foothold 2**, an attempt at a stronger version, failed its test on new texts and was dropped.
+
+[REPORT.md](REPORT.md) has every result, including the ones Foothold loses.
+
+## Use it
+You need Python 3.9 or newer and a server that speaks the OpenAI chat format. There is nothing to install.
+
+```
+git clone https://github.com/kuzeyatay/foothold
+cd foothold
+export FOOTHOLD_URL=http://127.0.0.1:8000/v1     # your server
+export FOOTHOLD_JUDGE=your-model
+python -m foothold "Why does a capacitor block steady current?" answer.md
+python -m foothold "..." answer.md --reader "a ten-year-old who likes magnets" --reads 5
+```
+
+In PowerShell, write `$env:FOOTHOLD_URL = "..."` instead of `export`.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `FOOTHOLD_URL` | server address | `http://127.0.0.1:8000/v1` |
+| `FOOTHOLD_JUDGE` | model that reads the text | `gpt-6-luna` |
+| `FOOTHOLD_API_KEY` | key, if the server needs one | none |
+| `FOOTHOLD_EFFORT` | reasoning effort; set it to an empty value if your model has no such setting | `low` |
+| `FOOTHOLD_WORKERS` | requests at the same time, for the test scripts | `2` |
+
+The text you score is sent to that server. Replies are kept in `cache/`, so scoring the same text again costs nothing.
+
+## What it looks at
+**Lost footing**, each with a weight of 1 to 3:
+
+| Mark | Meaning |
+|---|---|
+| TERM | a word or symbol is used before the reader could know it |
+| JUMP | a step is missing |
+| REF | it is unclear what "it" or "this" points at |
+| WRONG | a claim the explanation rests on is false |
+| MOTIVE | no reason is given for doing or assuming something |
+| SWAP | the example or notation changes midway |
+| ORDER | a conclusion comes before what it rests on |
+| HOLLOW | words that carry nothing |
+| BURIED | the main point is hard to find |
+
+**Eight parts**, 0 to 4 each: answers the question, true, each step leads to the next, shown with a case, the pieces fit
+together, sounds like a person explaining, right length and depth, usable afterwards.
+
+The model only reads and marks. Code drops every mark whose quote is not in the text, takes the weighted average of the
+eight parts, and subtracts one point per point of mark weight (less for long texts).
+
+## Read scores with care
+- One reading moves by about 6 points. Use at least three, and compare groups of texts instead of single ones.
+- Scores from different judge models can't be compared with each other.
+- The judge may favour the style of related models. Don't use a score as proof that AI explains better than people.
+- A single WRONG mark is often a false alarm. Check it by hand.
+
+## What's here
+| | |
+|---|---|
+| `foothold/` | the scorer, and the rival methods it was tested against |
+| `data/public/cases.jsonl` | 686 invented student questions, each with what a sound answer must do and the mistake to watch for (60 marked as a core set) |
+| `data/public/faults_ai.jsonl` | sound explanations with copies broken in one known way |
+| `results/item_scores.json` | every method's result on every comparison in the tests |
+| `docs/` | the [protocol](docs/PROTOCOL.md) with every change, [other benchmarks](docs/RELATED.md), and [where each check comes from](docs/WHERE_CHECKS_COME_FROM.md) |
+| `scripts/` | the test scripts; see [scripts/README.md](scripts/README.md) |
+
+`python -m unittest discover -s tests` checks the code without calling a model.
+`python scripts/check_tables.py` recomputes the main results (needs numpy).
+
+## Licence
+The code, the questions and the edited texts are under the [MIT licence](LICENSE). The MT-Bench and WildBench prompts keep theirs: see [NOTICE.md](NOTICE.md).

@@ -1,0 +1,281 @@
+{
+ "caught": {
+  "n": 120,
+  "groups": 30,
+  "methods": {
+   "Foothold": {
+    "share": 0.746,
+    "range": [
+     0.646,
+     0.842
+    ],
+    "foothold_minus": 0.0,
+    "interval": [
+     0.0,
+     0.0
+    ],
+    "verdict": ""
+   },
+   "Foothold, unfitted": {
+    "share": 0.758,
+    "range": [
+     0.658,
+     0.85
+    ],
+    "foothold_minus": -0.013,
+    "interval": [
+     -0.033,
+     0.004
+    ],
+    "verdict": ""
+   },
+   "MT-Bench": {
+    "share": 0.637,
+    "range": [
+     0.562,
+     0.704
+    ],
+    "foothold_minus": 0.108,
+    "interval": [
+     0.0,
+     0.217
+    ],
+    "verdict": "level"
+   },
+   "MRBench-style": {
+    "share": 0.742,
+    "range": [
+     0.688,
+     0.796
+    ],
+    "foothold_minus": 0.004,
+    "interval": [
+     -0.125,
+     0.129
+    ],
+    "verdict": "level"
+   },
+   "Codex five checks": {
+    "share": 0.675,
+    "range": [
+     0.613,
+     0.742
+    ],
+    "foothold_minus": 0.071,
+    "interval": [
+     -0.046,
+     0.183
+    ],
+    "verdict": "level"
+   },
+   "Reading grade (lower wins)": {
+    "share": 0.229,
+    "range": [
+     0.183,
+     0.283
+    ],
+    "foothold_minus": 0.517,
+    "interval": [
+     0.421,
+     0.613
+    ],
+    "verdict": "Foothold better"
+   },
+   "Longer wins": {
+    "share": 0.671,
+    "range": [
+     0.596,
+     0.746
+    ],
+    "foothold_minus": 0.075,
+    "interval": [
+     -0.071,
+     0.217
+    ],
+    "verdict": "level"
+   }
+  }
+ },
+ "vs_harmless": {
+  "n": 120,
+  "groups": 30,
+  "methods": {
+   "Foothold": {
+    "share": 0.562,
+    "range": [
+     0.446,
+     0.675
+    ],
+    "foothold_minus": 0.0,
+    "interval": [
+     0.0,
+     0.0
+    ],
+    "verdict": ""
+   },
+   "Foothold, unfitted": {
+    "share": 0.542,
+    "range": [
+     0.425,
+     0.658
+    ],
+    "foothold_minus": 0.021,
+    "interval": [
+     0.0,
+     0.046
+    ],
+    "verdict": ""
+   },
+   "MT-Bench": {
+    "share": 0.65,
+    "range": [
+     0.579,
+     0.721
+    ],
+    "foothold_minus": -0.087,
+    "interval": [
+     -0.217,
+     0.046
+    ],
+    "verdict": "level"
+   },
+   "MRBench-style": {
+    "share": 0.629,
+    "range": [
+     0.529,
+     0.721
+    ],
+    "foothold_minus": -0.067,
+    "interval": [
+     -0.208,
+     0.071
+    ],
+    "verdict": "level"
+   },
+   "Codex five checks": {
+    "share": 0.588,
+    "range": [
+     0.508,
+     0.662
+    ],
+    "foothold_minus": -0.025,
+    "interval": [
+     -0.154,
+     0.104
+    ],
+    "verdict": "level"
+   },
+   "Reading grade (lower wins)": {
+    "share": 0.325,
+    "range": [
+     0.196,
+     0.454
+    ],
+    "foothold_minus": 0.237,
+    "interval": [
+     0.083,
+     0.404
+    ],
+    "verdict": "Foothold better"
+   },
+   "Longer wins": {
+    "share": 0.733,
+    "range": [
+     0.642,
+     0.817
+    ],
+    "foothold_minus": -0.171,
+    "interval": [
+     -0.308,
+     -0.021
+    ],
+    "verdict": "Foothold behind"
+   }
+  }
+ },
+ "by_kind": {
+  "lost_reference": {
+   "Foothold": 0.7,
+   "Foothold, unfitted": 0.77,
+   "MT-Bench": 0.5,
+   "MRBench-style": 0.7,
+   "Codex five checks": 0.6,
+   "Reading grade (lower wins)": 0.0,
+   "Longer wins": 1.0
+  },
+  "missing_step": {
+   "Foothold": 0.67,
+   "Foothold, unfitted": 0.63,
+   "MT-Bench": 0.6,
+   "MRBench-style": 0.57,
+   "Codex five checks": 0.63,
+   "Reading grade (lower wins)": 0.47,
+   "Longer wins": 1.0
+  },
+  "no_motive": {
+   "Foothold": 0.77,
+   "Foothold, unfitted": 0.8,
+   "MT-Bench": 0.6,
+   "MRBench-style": 0.7,
+   "Codex five checks": 0.57,
+   "Reading grade (lower wins)": 0.0,
+   "Longer wins": 1.0
+  },
+  "padding": {
+   "Foothold": 0.93,
+   "Foothold, unfitted": 0.93,
+   "MT-Bench": 0.7,
+   "MRBench-style": 0.97,
+   "Codex five checks": 0.83,
+   "Reading grade (lower wins)": 0.0,
+   "Longer wins": 0.0
+  },
+  "scrambled": {
+   "Foothold": 1.0,
+   "Foothold, unfitted": 1.0,
+   "MT-Bench": 0.93,
+   "MRBench-style": 1.0,
+   "Codex five checks": 0.93,
+   "Reading grade (lower wins)": 0.5,
+   "Longer wins": 0.5
+  },
+  "swapped_example": {
+   "Foothold": 0.77,
+   "Foothold, unfitted": 0.77,
+   "MT-Bench": 0.5,
+   "MRBench-style": 0.57,
+   "Codex five checks": 0.57,
+   "Reading grade (lower wins)": 0.0,
+   "Longer wins": 0.47
+  },
+  "undefined_term": {
+   "Foothold": 0.6,
+   "Foothold, unfitted": 0.6,
+   "MT-Bench": 0.67,
+   "MRBench-style": 0.63,
+   "Codex five checks": 0.53,
+   "Reading grade (lower wins)": 0.4,
+   "Longer wins": 0.73
+  },
+  "wrong_fact": {
+   "Foothold": 0.53,
+   "Foothold, unfitted": 0.57,
+   "MT-Bench": 0.6,
+   "MRBench-style": 0.8,
+   "Codex five checks": 0.73,
+   "Reading grade (lower wins)": 0.47,
+   "Longer wins": 0.67
+  }
+ },
+ "drop": {
+  "broken": 9.3,
+  "harmless": 4.1
+ },
+ "located": {
+  "any_mark": 0.842,
+  "mark_on_changed_words": 0.742,
+  "changed_share_of_text": 0.267,
+  "by_chance": 0.506
+ },
+ "first_batch_by_chance": 0.555
+}

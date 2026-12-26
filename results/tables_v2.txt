@@ -1,0 +1,25 @@
+
+sound above broken (the deciding measure): 130 comparisons, 66 texts
+  Foothold 2                           0.658 [0.564, 0.748] 
+  MT-Bench, 2 readings                 0.692 [0.631, 0.754]   lead -0.035 [-0.125, 0.054] level
+  MRBench-style, 2 readings            0.623 [0.531, 0.712]   lead +0.035 [-0.047, 0.116] level
+  Codex five checks, 2 readings        0.596 [0.538, 0.653]   lead +0.062 [-0.038, 0.162] level
+  Longer wins                          0.635 [0.558, 0.71]   lead +0.023 [-0.106, 0.148] level
+  Reading grade (lower wins)           0.281 [0.219, 0.344]   lead +0.377 [0.252, 0.5] Foothold 2 better
+  control: MT-Bench + MRBench-style    0.665 [0.576, 0.75]   lead -0.008 [-0.08, 0.062] level
+  control: Foothold, 1 reading         0.715 [0.63, 0.8]   lead -0.058 [-0.137, 0.019] level
+   by fault {'lost_reference': (0.56, 16), 'missing_step': (0.29, 17), 'no_motive': (0.88, 16), 'padding': (0.88, 16), 'scrambled': (0.88, 16), 'swapped_example': (0.57, 15), 'undefined_term': (0.5, 17), 'wrong_fact': (0.74, 17)}
+   by writer {'ai': (0.71, 65), 'human': (0.61, 65)}
+
+harmless edit above broken: 129 comparisons, 65 texts
+  Foothold 2                           0.713 [0.62, 0.8] 
+  MT-Bench, 2 readings                 0.686 [0.613, 0.754]   lead +0.027 [-0.092, 0.141] level
+  MRBench-style, 2 readings            0.620 [0.535, 0.704]   lead +0.093 [0.0, 0.182] level
+  Codex five checks, 2 readings        0.609 [0.539, 0.674]   lead +0.105 [0.019, 0.19] Foothold 2 better
+  Longer wins                          0.682 [0.592, 0.769]   lead +0.031 [-0.1, 0.164] level
+  Reading grade (lower wins)           0.391 [0.289, 0.496]   lead +0.322 [0.171, 0.469] Foothold 2 better
+  control: MT-Bench + MRBench-style    0.671 [0.581, 0.754]   lead +0.043 [-0.046, 0.132] level
+  control: Foothold, 1 reading         0.767 [0.681, 0.849]   lead -0.054 [-0.138, 0.023] level
+
+better than 1 of 5 rivals: ['Reading grade (lower wins)']
+CLAIM NOT ALLOWED: best of the tested methods at noticing planted faults
