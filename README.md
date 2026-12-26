@@ -23,6 +23,20 @@ Where the reader loses footing (first reading):
       It skips the key link: the stone's weight exceeds the water's upward push.
 ```
 
+## Check an answer against the request
+
+A learner asking for a hint, a proof and a reading order needs three different kinds of help.
+Version 1.1 adds an **experimental** task review. It reports missing requirements even when the
+numeric score is high. An optional second reader tries the explanation on a changed example.
+
+```
+python -m foothold "Which sections come first? Letters only." answer.md --task deliver --context syllabus.md --require "Return only the remaining section letters, in order." --reads 1
+```
+
+See [task reviews and changed examples](docs/TASKS.md) for a runnable example, the output format
+and limitations. Leave out `--task` to run the original benchmark. The published results below
+apply to that original mode.
+
 ## Is it any good?
 It is among the leading methods in our tests. **It is not proven to be the best.**
 
