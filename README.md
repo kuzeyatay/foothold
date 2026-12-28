@@ -25,9 +25,9 @@ Where the reader loses footing (first reading):
 
 ## Compare two systems
 
-[Foothold 1.2](https://github.com/kuzeyatay/foothold/releases/tag/v1.2.0) adds **382 synthetic questions** and **92 changed cases**. Can a reader apply the answer when one condition changes? Can the system give just a number when asked? The comparison checks both presentation orders and reports what each system missed, along with measured token use and latency when supplied.
+[Foothold 1.2](https://github.com/kuzeyatay/foothold/releases/tag/v1.2.1) adds **382 synthetic questions** and **92 changed cases**. Can a reader apply the answer when one condition changes? Can the system give just a number when asked? The comparison checks both presentation orders and reports what each system missed, along with measured token use and latency when supplied.
 
-[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.2.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
+[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.2.1/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
 
 ```sh
 python foothold-suite.pyz list

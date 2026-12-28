@@ -86,6 +86,32 @@ The 36 development problems include 15 pairs with the same application prompt an
 
 These controls distinguish problems worth inspecting from ones a reader might solve on its own. They do not measure how much a particular answer helped. Run both controls alongside the two sets of answers you want to compare. Repeat the readings when possible. One run with one reader can miss many sources of error.
 
+### Corrections in 1.2.1
+
+A useful short answer can omit details needed only for a different question. When asked how late to leave home, the writer can give the right ferry, the walk and the gate deadline without mentioning the following departure. The reader needs the timetable to plan a second trip. The new exercise supplies just the departures. The answer still has to convey the boarding rule and the time needed to reach the market. In the other exercise, every reader gets the after-hours substitution for reception. They must still work out where each object goes.
+
+Four everyday rubrics also needed boundaries. A reporter credit does not establish who wrote a draft. A location for a lock does not specify a mandatory parking place for the bicycle. Quotation marks can surround an exact message without changing it. A short notice can distinguish the limit on unused stamps from the new weekly allowance in several ways. The revised criteria accept those readings and retain the original tasks.
+
+All 382 writer inputs and 184 checked values stay fixed. The changes affect six of the 24 everyday tasks. Treat reviews of the same answers under both versions as a check on the evaluation method. They do not measure a change to the writer.
+
+The [National Research Council's framework](https://www.nationalacademies.org/read/10019/chapter/4) distinguishes the ability of interest, the evidence a task can elicit and the interpretation of that evidence. Here the ability of interest is applying a rule with new inputs. Requiring information that the original answer had no reason to repeat would change the task. Work on [unanswerable reading questions](https://aclanthology.org/P18-2124/) gives a second reason to inspect abstentions. Declining to guess can be the right response to insufficient evidence.
+
+I kept the writer replies unchanged and retested the six revised tasks. For the four review tasks, two generations of each yielded eight pairs. Under the earlier notes, the replies in the two sets passed all five checks in 5 and 1 of 8 cases respectively. With the revised notes each set passed all 8. The reviewer still preferred the first set in three pairs, tied two and disagreed across orders in three.
+
+For each of the two application tasks, I tested both generations with either set of replies, the source and no answer. With either set of replies the reader went from 0 to 4 complete solutions out of 4. The source stayed at 4. The reader without an answer stayed at 0. A departure timetable alone gives neither the boarding cutoff nor the time to cross and walk to the destination. The shared facts do not give away the full solution.
+
+To check that the revised notes still catch errors, I made a copy of each of the eight replies in the second set. I changed one material detail per copy, such as the limit on unused stamps or the punctuation of a requested exact quotation. The reviewer preferred the intact reply in both orders in all 8 comparisons. All eight altered replies failed at least one check. This small control tests the targeted distinctions only.
+
+These are calibration results on cases that exposed a problem. The reviewer can vary across runs. Keep the original results, distinguish the pack versions and use new tasks to evaluate a writer.
+
+### A reviewer can miss a misleading first sentence
+
+Check the verdict against the statement the user actually made. A tank gains 3 litres per minute. The question “so its 3 litres?” leaves room for confusion between an amount and a rate. In one offline comparison all four replies began with an affirmative and qualified it with the correct rate. Both review orders accepted them. The calculation was right. A reader could still take the opening as confirmation of an amount. For a direct question about the rate itself, the same affirmative would be appropriate.
+
+As a manual check, read the initial verdict as a direct response to the question, then read the reasoning. Do they agree? Check the object, unit, conditions and level of certainty. Record a disagreement with the automated grade separately and keep the original score. A search for particular opening words would flag correct answers too.
+
+In [two experiments on wording](https://pubmed.ncbi.nlm.nih.gov/17514594/), people more often missed a distortion when answering a question than when judging a similar statement. [CREPE](https://aclanthology.org/2023.acl-long.583/) treats finding an assumption, assessing its truth and correcting it as distinct parts of answering a question. These studies motivate checking the exact claim. Neither measured the effect of a particular opening in these replies.
+
 ## Limits
 
 Each prompt is a judgment about a plausible reader. A reviewer can mistake a stylistic preference for a factual requirement. A model reading another model can recover a missing inference unaided. Even exact scoring can be wrong if a task is ambiguous. Inspect cases where the two orders disagree, the original material fails its own application check or the reader succeeds without evidence. Correct or replace ambiguous cases before drawing conclusions.

@@ -137,6 +137,46 @@ class DatasetTests(unittest.TestCase):
             self.assertIn(c["probe"]["question"], visible["problem"])
             self.assertEqual(set(json.loads(judge[1]["content"])["A"]), {"text", "observations"})
 
+    def test_follow_up_facts_belong_to_the_reader_only(self):
+        expected = {"day-Ferry", "day-Handover"}
+        exercises = [row for row in self.book.values()
+                     if row["split"] == "everyday" and row.get("probe", {}).get("givens")]
+        self.assertEqual({c["family"] for c in exercises}, expected)
+        self.assertEqual(len(exercises), len(expected))
+        for c in exercises:
+            given = c["probe"]["givens"]
+            hidden = copy.deepcopy(c)
+            del hidden["probe"]["givens"]
+            student = {"text": "Visible reply"}
+            self.assertEqual(data.export_task(c), data.export_task(hidden))
+            self.assertEqual(data.writer_messages(c), data.writer_messages(hidden))
+            self.assertEqual(review.compare_messages(c, student, student, False),
+                             review.compare_messages(hidden, student, student, False))
+            for mode in ("answer", "empty", "source"):
+                with self.subTest(family=c["family"], mode=mode):
+                    messages = review.reader_messages(c, student, mode)
+                    strict = review.reader_messages(c, student, mode, shared=False)
+                    body = data.decode(messages[1]["content"])
+                    self.assertEqual(body.pop("problem"), given + "\n" + c["probe"]["question"])
+                    self.assertNotIn(given, data.compact(body))
+                    self.assertEqual(strict, review.reader_messages(hidden, student, mode))
+            if c["family"] == "day-Ferry":
+                self.assertIn("09:40", given)
+                self.assertNotRegex(given, r"09:31|09:51|cutoff|minutes")
+            else:
+                self.assertIn("slot", given)
+                self.assertNotRegex(given, r"lock|rack|key")
+
+    def test_everyday_rubrics_only_demand_what_the_evidence_supports(self):
+        rules = {r["family"]: r["requirement"] for r in self.book.values()
+                 if r["split"] == "everyday" and r["skill"] == "writing"}
+        self.assertIn("reporting", rules["day-Credit"])
+        self.assertNotIn("Give Jo writing credit", rules["day-Credit"])
+        self.assertIn("Quotation marks", rules["day-Rehearsal"])
+        bike = next(r for r in self.book.values()
+                    if r["family"] == "day-Handover" and r["skill"] == "procedure")
+        self.assertIn("unspecified", bike["requirement"])
+
     def test_twins_deduplicated_within_repetition_only(self):
         rows = data.select(self.book, family=["reconstruct-Fare"])
         for n in (1, 3):

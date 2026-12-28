@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from importlib.resources import files
 from pathlib import Path
 
-PACK = "a7a52c8015cf890e31c53a2ff33cd3d4c7cf266acb9898fdc7e2a088284a97a5"
+PACK = "ae65b40f7d454c085d74143436939be4c041cc317f51e7bd491b388b5d9152ff"
 SPLITS = ("development", "validation", "test", "everyday", "contrast")
 
 

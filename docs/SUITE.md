@@ -6,7 +6,7 @@ The suite ships with 382 synthetic questions. You can export just the questions,
 
 ## Start with eight questions
 
-Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.2.0) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
+Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.2.1) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
 
 ```sh
 python foothold-suite.pyz list
@@ -115,7 +115,11 @@ The `matched` test asks whether the system adapts to one change. Within a family
 
 The 23 pairs of twin problems also test whether the reader can distinguish two rules. Each flag counts pairs once per repetition. `same_complete_output` counts identical values on both problems when the reader filled both answers. `matches_other_rule` counts a failing answer that would have been entirely right under the other rule. The two can overlap. The empty condition can produce identical outputs by construction. Treat the flags as reasons to inspect a pair. They do not establish whether the writer, the reader or an ambiguous question caused a mistake.
 
-Run controls with matching filters and repeat counts. The empty control tests how far the reader can get on its own. The source control checks that the task can be answered from the material. Use `--no-givens` for the stricter standalone version of the twin problems, on every condition together.
+Run controls with matching filters and repeat counts. The empty control tests how far the reader can get on its own. The source control checks that the task can be answered from the material. Shared facts include common starting conditions for the twins and background for two everyday problems. For example, someone planning a new ferry trip needs the departure timetable, even if the original question only required one sailing. Keep the facts identical across all conditions. Use `--no-givens` on all conditions for the stricter check.
+
+### Comparing releases
+
+Version 1.2.1 keeps the writer questions, contexts, identifiers and answer keys from 1.2.0. It corrects the review notes for four everyday tasks and supplies shared facts for two changed problems. The [checks](https://github.com/kuzeyatay/foothold/blob/v1.2.1/docs/SUITE_CHECKS.md) explain the changes. Existing writer outputs can be reused for the same inputs. Rerun the evaluations with a fresh output path for each condition. Use the original package to reopen an older comparison. A report or checkpoint belongs to one pack.
 
 ```sh
 python foothold-suite.pyz probe --control empty --smoke --model REVIEWER_ID --run --out empty.json

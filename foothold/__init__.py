@@ -1,2 +1,2 @@
 """Foothold: does an explanation give its reader somewhere to stand at every step?"""
-__version__ = "1.2.0"
+__version__ = "1.2.1"
