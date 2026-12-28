@@ -23,6 +23,21 @@ Where the reader loses footing (first reading):
       It skips the key link: the stone's weight exceeds the water's upward push.
 ```
 
+## Compare two systems
+
+[Foothold 1.2](https://github.com/kuzeyatay/foothold/releases/tag/v1.2.0) adds **382 synthetic questions** and **92 changed cases**. Can a reader apply the answer when one condition changes? Can the system give just a number when asked? The comparison checks both presentation orders and reports what each system missed, along with measured token use and latency when supplied.
+
+[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.2.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
+
+```sh
+python foothold-suite.pyz list
+python foothold-suite.pyz export --smoke --out questions.jsonl
+```
+
+[Run the suite on your answers](docs/SUITE.md) or use `python -m foothold.suite` from a checkout. The `report` command builds a private, offline HTML comparison with each lost pass, the two explanations and the reader's changed problem. These experiments are separate from the original study below.
+
+[How we check the benchmark](docs/SUITE_CHECKS.md) covers tasks that look alike, reader controls, calibration results and limits.
+
 ## Check an answer against the request
 
 A learner asking for a hint, a proof and a reading order needs three different kinds of help.

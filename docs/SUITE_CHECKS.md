@@ -1,0 +1,93 @@
+# How to tell whether a reply helped
+
+An answer can give the right equation and leave a reader unable to build it again. Another can teach a subject well when the reader just wanted the order of three chapters. Foothold checks both failures. [Run the suite](SUITE.md) to compare systems. The checks below describe the scope of the measurements.
+
+## Which step does the reader need?
+
+A quantity falls from 4 to 1 at a particular instant. Its ordinary rate stays bounded. A writer introduces a unit impulse into the rate equation and gives it a coefficient of −3. Where did the multiplication come from?
+
+The area under a rate gives the change in the quantity. The extra rate must supply an area of −3. Spread that change over a short time of length ε. A steady extra rate of −3/ε for that time supplies exactly the required area. As ε shrinks, the ordinary rate contributes vanishingly little during the jump. A unit impulse concentrates one unit of area at the instant. Its coefficient must therefore be −3. If a different impulse has area 3, a coefficient of −1 supplies the same change.
+
+The changed area exposes a difference between two answers with the same final equation. A reader who saw only how to verify −3 might not know how to choose the new coefficient. This construction follows [MIT's notes on impulses and jumps](https://ocw.mit.edu/courses/es-1803-differential-equations-spring-2024/mites_1803_s24_day41-notes.pdf). [Kuo and colleagues](https://arxiv.org/abs/1903.05596) studied the connection between calculation and physical meaning in introductory physics. The same question about construction also arises when a writer chooses a denominator, a condition in a program or a rule for sharing a bill.
+
+[Harel's necessity principle](https://mathweb.ucsd.edu/~harel/Two%20Dual%20Assertions.pdf#page=6) gives a useful question to ask of a derivation. What problem was still unsolved just before this new object appeared? [Nathan and Petrosino](https://www.colorado.edu/ics/sites/default/files/attached-files/03-02.pdf) found that, among 48 prospective teachers, those with more advanced math preparation were more likely to see symbolic mastery as a prerequisite for solving verbal problems. Expertise can make an author's preferred order feel inevitable. Test whether the reader can reconstruct the step from the requirement in ordinary language, their notation or a picture. Accept any sound route.
+
+That level of detail is useful for a question about the derivation. Someone checking a sign may need a single subtraction. In the application suite, the source stays fixed in many groups while the request changes.
+
+## What counts as useful evidence?
+
+| Failure to look for | Test | What to inspect |
+| --- | --- | --- |
+| The reply addresses a neighbouring question. | Rotate replies within a family. | Compare the requested action and the object of that action. |
+| The reply lists definitions and jumps to a conclusion. | Apply the rule with a different input. | Look for how the pieces work together and what justifies the deciding operation. |
+| A choice sounds compulsory. | Hold the question fixed. Change the source from open to specified. | A real alternative must work on the same givens. Respect a fixed rule when the source provides one. |
+| A technical label sounds informative. | Change the sense of a word or ask for a consequence. | Look for a precise local meaning and a usable connection. |
+| The figure looks persuasive but the units disagree. | Check the visible axes, readings and worked point together. | Count only what the reader could see. A hidden graph expression cannot substitute for a derivation. |
+| A long response wins by including everything. | Test a lookup, a rewrite and an explanation on comparable material. | Check what the extra content contributed and what it cost. |
+
+[Experiments on teaching by omission](https://sll.stanford.edu/docs/2014_and_older_cogsci/2011_cogsci_Gweon_Pelton_Schulz.pdf) motivate checking what a truthful answer leaves implicit. [Research on comparing solution methods](https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/3147/2020/01/RittleJohnson_Star_Durkin_2017_ComparisonChapter.pdf) motivates asking when each method works. These findings inform test design. They do not specify a fixed opening, number of sentences or list of alternatives.
+
+The short parentheses tested on terminology questions are an explicit writing preference. [Research on how people judge jargon](https://www.nature.com/articles/s41562-025-02227-0) motivates checking the meaning independently of fluency. [A review of 21 studies on worked examples](https://eric.ed.gov/?id=EJ906661) found little overall benefit from simply adding instructional explanations. A longer reply earns no automatic credit.
+
+### When the reader can guess
+
+A reader can also solve the new problem independently. In a different setting, [Hase and colleagues](https://aclanthology.org/2020.findings-emnlp.390/) studied how an explanation can reveal the answer to a prediction task. [Poché and colleagues](https://arxiv.org/abs/2609.08585) found that an automated evaluator could often solve classification tasks directly, and that changing label names introduced its own shortcut. These are studies of predictions about models. The useful parallel for teaching is to test how much the reader could do without the reply.
+
+To check this, the suite includes pairs with exactly the same application question and different rules. The correct results differ. Asking an unaided reader twice and accepting its luckier guess would reward chance. Identical requests share a single response within a repetition. Check whether the reader solves both members with their respective explanations. If the reader gives identical values, or supplies the other rule's answer, inspect the original reasoning before concluding where it went wrong.
+
+## What the release checks establish
+
+The suite contains 382 invented requests. Of these, 92 have a new problem with two independently scored values. The writer receives only the original request and supplied background. The reviewer sees the criteria and both visible responses. The separate reader receives the response and a changed problem. Its numerical or categorical key stays local.
+
+The pack has no user transcripts or preferred model replies. Prompts, synthetic context and evaluation conditions are public. Keep the pack away from a writer with file or browsing access. Send that writer the output of `export` in an isolated environment. Avoid treating any public test as permanently unseen.
+
+For a release check we ran the eight smoke questions with `gpt-6.3-astra` writing and `gpt-6.2-sol` reviewing and applying, both at medium effort through ChatMock. The server confirmed each model ID. There was one generation per question. The writer received the exported tasks without additional custom instructions. The two reviewer passes used opposite presentation orders.
+
+| Check | Result |
+| --- | --- |
+| The same answer on each side | All 8 tied in both orders. |
+| One answer rotated from another question in the same family | The original won 7, the rotated answer won 1. Both orders agreed on all 8. |
+| Changed problems with an answer | 3 of 3 fully correct |
+| Changed problems with the source | 3 of 3 fully correct |
+| Changed problems without help | 1 of 3 fully correct |
+
+The exception to the rotation check involved a microphone. A definition written for a different request also made clear that an active channel could be muted at the output. The reviewer preferred it to the original, which suggested checking two controls would confirm the audience could hear the mic. Rotating a reply does not guarantee a wrong answer. Inspect exceptions before interpreting an accuracy figure.
+
+The smoke check combined new reviews with earlier writer and application records because the inputs to those stages were unchanged. It used 8 writer calls, 32 comparison calls and 8 application calls. The provider reported 245,663 total tokens across those 48 calls, including any input the server added. One pair of application tasks had identical inputs in the empty condition and shared the same reading. These are offline benchmark costs for this setup. Other systems can have different overhead.
+
+### A test that penalized good explanations
+
+A tile layout has a gap between consecutive tiles. How many gaps do you subtract before finding the width of each tile? On two related questions the draft criteria required a small example. One even specified one or two tiles. Neither question required that particular demonstration. A drawing of four tiles, or an argument that every tile after the first adds one gap, can establish the same result.
+
+Both systems gave two answers to each question. All eight responses got the reasoning right and all eight lost the answer check under the draft criteria. We revised the criteria to accept any sound argument and judged the exact same outputs again in both orders. All eight then passed all five checks. The first eight review calls used 43,249 tokens. The next eight used 43,000.
+
+This change corrected the measurement. No writer improved during this check. We first revised ten requirements in the development and contrast sets to separate the needed inference from one possible way of showing it. The test requests and held-out criteria stayed fixed. In your own results, look for cases where the reviewer says the user requested something that only appears in a grading note.
+
+A second error concerned a plant that grew by 1 cm one day and 2 cm the next. The user wanted to know where the curve could go next. Several growth laws fit both observations, and they predict different amounts on the third day. An early criterion also mentioned the total growth of 3 cm. A reviewer then failed all four replies for omitting that sum, even when a reply explained the ambiguity. We removed the extra requirement and checked the four replies again with identical text and visible observations. All four passed. The two rounds used 22,466 and 22,198 review tokens. Some other judgments also changed between runs, so inspect the reasons alongside the scores.
+
+A third check concerned a tank filling at 3 litres a minute, starting at 12 litres. A calculation at six seconds gives 12.3 litres. That short interval directly explains why the gauge begins to rise without jumping. The first criterion asked for a check at four minutes, when the gauge reads 24 litres. One of four replies lost credit despite a correct earlier reading and a graph showing the complete interval. We changed the development criterion to accept any equivalent check. On the same four replies, strict passes rose from three to four and both comparisons became ties. The four reviews in each round used 23,044 and 22,947 tokens respectively. The original scores remain part of the development record.
+
+### What the two checks can miss
+
+During development a reply treated a whole series of smooth pulses as though the series had unit area. Each pulse had unit area. The integral over all of them depends on how many pulses there are. The reviewer flagged the mistake. The reader still answered both parts of the changed question correctly because that exercise only needed the instantaneous limit and the size of one jump.
+
+In that diagnostic run both systems let the reader solve all six problems, and the reader also solved four of the six with no answer at all. Those six readings cover just three problems with two repetitions each. They illustrate why a high reader score by itself tells very little. The report keeps review failures, changes in reader performance and both controls visible.
+
+### Can the reader solve the task without the answer?
+
+In a separate check we ran one repetition of each development and contrast problem with the same reader and effort as above. The changed problem and any shared givens were identical across conditions. No writer response went to either control.
+
+| Material | Problems | Both values correct with source | Both values correct without source | Calls | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 36 | 36 | 6 | 57 | 267,296 |
+| Contrast | 8 | 8 | 0 | 16 | 74,164 |
+
+The 36 development problems include 15 pairs with the same application prompt and different source rules. The reader solved both members of all 15 pairs with the source and none of the pairs without it. Identical empty inputs shared one response, which accounts for the 15 fewer calls. In the empty condition the reader got 16 of 72 development values right, left 52 blank and supplied four wrong values. It left all 16 contrast values blank.
+
+These controls distinguish problems worth inspecting from ones a reader might solve on its own. They do not measure how much a particular answer helped. Run both controls alongside the two sets of answers you want to compare. Repeat the readings when possible. One run with one reader can miss many sources of error.
+
+## Limits
+
+Each prompt is a judgment about a plausible reader. A reviewer can mistake a stylistic preference for a factual requirement. A model reading another model can recover a missing inference unaided. Even exact scoring can be wrong if a task is ambiguous. Inspect cases where the two orders disagree, the original material fails its own application check or the reader succeeds without evidence. Correct or replace ambiguous cases before drawing conclusions.
+
+These are checks of answer usability under stated conditions. Learning, confidence, retention and the effect of repetition need separate observations with people. The original Foothold study and the experimental task review use different protocols and retain their own results.

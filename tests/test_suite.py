@@ -1,0 +1,190 @@
+"""Check visibility and grading without a network or a substitute model."""
+import copy
+import json
+from pathlib import Path
+import re
+import tempfile
+import unicodedata
+import unittest
+
+from foothold import dataset as data, review, suite
+
+
+class DatasetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.book = data.load()
+
+    def test_split_by_family(self):
+        seen = set()
+        sizes = [(112, 57, 36), (24, 8, 8), (104, 64, 36), (24, 8, 4), (118, 74, 8)]
+        self.assertEqual(len(data.SPLITS), len(sizes))
+        self.assertEqual(len(self.book), 382)
+        for split, expected in zip(data.SPLITS, sizes):
+            cases = data.select(self.book, split)
+            summary = data.inventory(cases)
+            self.assertEqual(tuple(summary[k] for k in ("questions", "families", "probes")), expected)
+            keys = {c["family"] for c in cases.values()}
+            self.assertTrue(seen.isdisjoint(keys))
+            seen.update(keys)
+        self.assertEqual(len(data.select(self.book, smoke=True)), 8)
+        with self.assertRaises(ValueError):
+            data.select(self.book, "test", smoke=True)
+
+    def test_public_splits_use_separate_material(self):
+        # Reusing a source within a family tests sensitivity to the request.
+        # A repeated task or application across splits would spoil a holdout.
+        spans = {}
+        questions, applications = set(), set()
+
+        def normalize(value):
+            text = unicodedata.normalize("NFKC", value).casefold()
+            return " ".join(re.findall(r"[^\W_]+", text))
+
+        for key, case in self.book.items():
+            question = normalize(case["input"]["question"])
+            context = normalize(case["input"]["context"])
+            test = normalize(case.get("probe", {}).get("question", ""))
+            questions.add(question)
+            if test:
+                applications.add(test)
+            combined = re.sub(r"\d+", "0", (context + " " + question).strip())
+            for name, value in (("request", question), ("context", context),
+                                ("application", test), ("renumbered task", combined)):
+                if value:
+                    split = spans.setdefault((name, value), case["split"])
+                    self.assertEqual(split, case["split"], (key, name))
+        self.assertTrue(questions.isdisjoint(applications))
+
+    def test_reject_changed_ids_mixed_families_and_extra_fields(self):
+        rows = list(copy.deepcopy(self.book).values())
+        with self.assertRaises(ValueError):
+            data.validate(rows + [rows[0]])
+        rows[0]["input"]["extra"] = "hint"
+        with self.assertRaises(ValueError):
+            data.validate(rows)
+        rows[0]["input"].pop("extra")
+        rows[0]["split"] = "test"
+        with self.assertRaises(ValueError):
+            data.validate(rows)
+        rows[0]["input"]["question"] = "different task"
+        with self.assertRaises(ValueError):
+            data.validate(rows)
+
+    def test_writer_gets_only_available_information(self):
+        for key, c in self.book.items():
+            student = data.export_task(c)
+            self.assertEqual(set(student), {"id", "question", "context"})
+            hidden = dict(id="Secret", skill="Secret", family="Secret", turn=99, split="Secret",
+                          requirement="Secret", pitfall="Secret", probe={"question": "Secret", "answers": [0, 1]})
+            messages = data.writer_messages(c)
+            self.assertEqual(messages, data.writer_messages({**c, **hidden}))
+            body = messages[-1]["content"]
+            self.assertIn(student["question"], body)
+            self.assertIn(student["context"], body)
+            self.assertNotIn(key, body)
+            if "probe" in c:
+                self.assertNotIn(c["probe"]["question"], body)
+            if c.get("turn") == 2:
+                first = next(v for v in self.book.values() if v["family"] == c["family"] and v.get("turn") == 1)
+                self.assertIn(first["input"]["question"], body)
+                self.assertNotIn(student["question"], data.writer_messages(first)[0]["content"])
+
+    def test_mismatch_rotates_same_topic_only_and_drops_identifying_metadata(self):
+        cases = data.select(self.book, smoke=True)
+        records = {(k, i): {"text": k, "model": "metadata", "usage": {}, "observations": str(i)}
+                   for k, i in review.expected_slots(cases, 2)}
+        swapped = suite.mismatched(cases, records)
+        self.assertEqual(len(swapped), 16)
+        self.assertEqual(swapped, suite.mismatched(dict(reversed(list(cases.items()))), records))
+        for row in swapped:
+            self.assertEqual(set(row), {"id", "text", "repeat", "observations"})
+            self.assertEqual(row["observations"], str(row["repeat"]))
+            self.assertNotEqual(row["id"], row["text"])
+            self.assertEqual(cases[row["id"]]["family"], cases[row["text"]]["family"])
+        self.assertEqual(sorted((r["text"], r["repeat"]) for r in swapped), sorted(records))
+        key = next(iter(cases))
+        with self.assertRaises(ValueError):
+            suite.mismatched({key: cases[key]}, {(key, 1): records[key, 1]})
+        unrelated = copy.deepcopy(cases)
+        unrelated[key]["input"] = {"context": "new material", "question": "unrelated"}
+        with self.assertRaises(ValueError):
+            suite.mismatched(unrelated, records)
+
+    def test_live_writer_uses_the_dry_run_inputs(self):
+        cases = data.select(self.book, smoke=True)
+        jobs = suite.writer_jobs(cases, 2, "Writer")
+        self.assertEqual(len(jobs), len(cases) * 2)
+        for key, rep, messages in jobs:
+            self.assertEqual(messages, data.writer_messages(cases[key], "Writer"))
+            self.assertEqual(messages[0], {"role":"system","content":"Writer"})
+            self.assertNotIn(key, str(messages))
+            self.assertIn(rep, (1, 2))
+
+    def test_grading_and_application_are_independent(self):
+        sample = {"text": "Text", "observations": "Graph", "model": "internal-only", "usage": {}}
+        for c in (v for v in self.book.values() if "probe" in v):
+            judge = review.compare_messages(c, sample, sample, False)
+            reader = review.reader_messages(c, sample)
+            modified = {**c, "probe": {**c["probe"], "answers": ["secret", 999]}}
+            self.assertEqual(review.reader_messages(modified, sample), reader)
+            self.assertEqual(review.compare_messages(modified, sample, sample, False), judge)
+            self.assertNotIn(c["probe"]["question"], judge[1]["content"])
+            self.assertNotIn("internal-only", reader[1]["content"])
+            visible = json.loads(reader[1]["content"])
+            self.assertEqual(set(visible), {"problem", "evidence"})
+            self.assertEqual(visible["evidence"], {"text": "Text", "observations": "Graph"})
+            self.assertIn(c["probe"]["question"], visible["problem"])
+            self.assertEqual(set(json.loads(judge[1]["content"])["A"]), {"text", "observations"})
+
+    def test_twins_deduplicated_within_repetition_only(self):
+        rows = data.select(self.book, family=["reconstruct-Fare"])
+        for n in (1, 3):
+            jobs, distinct = suite.reader_jobs(rows, {}, n, "empty", True)
+            self.assertEqual((len(jobs), distinct), (2*n, n))
+            self.assertEqual(suite.reader_jobs(rows, {}, n, "source", True)[1], 2*n)
+            self.assertNotEqual(jobs[0][1], suite.reader_jobs(rows, {}, n, "empty", False)[0][0][1])
+        for split in data.SPLITS:
+            selected = data.select(self.book, split)
+            jobs, count = suite.reader_jobs(selected, {}, 1, "source", True)
+            self.assertEqual(len(jobs), count)
+            for _, _, messages in jobs:
+                self.assertTrue(json.loads(messages[-1]["content"])["evidence"]["text"].strip())
+
+    def test_incomplete_or_duplicate_answers_rejected(self):
+        rows = data.select(self.book, smoke=True)
+        items = [{"id": key, "text": "abc"} for key in rows]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "answers.jsonl"
+
+            def check(answers):
+                path.write_text(suite.jsonl(answers), encoding="utf-8-sig")
+                return review.check_coverage(rows, data.read_answers(path, rows))
+
+            self.assertEqual(check(items), 1)
+            self.assertEqual(check(items + [dict(r, repeat=2) for r in items]), 2)
+            for bad in ([], items[:-1], items + [items[0]], items + [dict(items[0], repeat=3)],
+                        [dict(items[0], repeat=True)], [dict(items[0], id="missing")],
+                        [dict(items[0], text=" ")], [dict(items[0], criterion="leak")]):
+                with self.assertRaises(ValueError):
+                    check(bad)
+
+    def test_strict_json_and_outcomes(self):
+        for bad in ('{"k":1,"k":2}', '[NaN]', '[Infinity]', 'JSON [4, 2]'):
+            with self.assertRaises(ValueError):
+                data.decode(bad)
+        for bad in ("true", "{}", "[true,0]", "[[]]", "[1]", "[4,5,6]", '[" ",2]', '[1e900,2]'):
+            with self.assertRaises(ValueError):
+                review.responses(bad)
+        self.assertEqual(review.responses('[" YeS ", null]'), ["yes", None])
+        self.assertEqual(review.responses('[-3,-0.4]'), [-3, -.4])
+
+    def test_reversed_answers_and_ratings(self):
+        sample = {"A": [1,0,1,1,1], "B": [1]*5, "winner": "B", "reason": "Wrong sign."}
+        self.assertEqual(review.grade(data.compact(sample), False)["winner"], "right")
+        self.assertEqual(review.grade(data.compact(sample), True)["winner"], "left")
+        for k in self.book:
+            self.assertNotEqual(review.right_first(k, 1), review.right_first(k, 2))
+        for bad in (dict(A=[2]*5), dict(B=[True]*5), dict(A=[0]*4), dict(winner="left"), dict(reason="")):
+            with self.assertRaises(ValueError):
+                review.grade(data.compact({**sample, **bad}), False)

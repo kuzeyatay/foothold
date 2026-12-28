@@ -10,7 +10,10 @@ from . import gateway, score, tasks
 
 
 def parse(argv):
-    p = argparse.ArgumentParser(prog="foothold")
+    p = argparse.ArgumentParser(
+        prog="foothold",
+        epilog="For paired comparisons on the built-in questions, run python -m foothold.suite --help.",
+    )
     p.add_argument("question")
     p.add_argument("file", type=pathlib.Path)
     p.add_argument("--reader", default=score.READER)

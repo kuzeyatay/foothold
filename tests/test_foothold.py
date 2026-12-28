@@ -2,7 +2,10 @@
 import hashlib, json, pathlib, sys, unittest
 R = pathlib.Path(__file__).resolve().parent.parent; sys.path.insert(0, str(R))
 from foothold import gateway as g, rivals as V, score as S
-rows = lambda p: [json.loads(l) for l in open(R / p, encoding="utf8")]
+def rows(p):
+    with (R / p).open(encoding="utf8") as stream:
+        return [json.loads(line) for line in stream]
+
 good = lambda n=3, marks=(): S.verify({"marks": list(marks), "parts": {k: n for k in S.PARTS}}, "Wood is light, so it floats on water.")
 M = lambda q, w=2, k="JUMP": {"quote": q, "kind": k, "weight": w, "block": 1}
 

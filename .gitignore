@@ -5,3 +5,5 @@ cache/
 .venv/
 data/private/
 results/private/
+*.work
+*.pyz

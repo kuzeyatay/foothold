@@ -1,5 +1,10 @@
 # Material from others
 
+The 382 questions, fictional passages, grading criteria and changed-case tests in
+`foothold/benchmark.jsonl` are synthetic material developed for Breadboard and Foothold.
+They are distributed under the repository's MIT license. The short prior turns are
+invented context. No private messages, notes or model answers from users are included.
+
 | Files | From | Licence |
 |---|---|---|
 | `data/raw/mtbench_prompts.jsonl` | [FastChat / MT-Bench](https://github.com/lm-sys/FastChat), unchanged | Apache 2.0 |

@@ -1,0 +1,385 @@
+"""Offline, script-free report. Recheck case membership and recompute summaries."""
+from html import escape
+
+from . import dataset, measurement, review
+from .style import CSS
+
+NAMES = {"left": "Baseline", "right": "Candidate", "tie": "Tie", "split": "Disagreement",
+         "source": "Source", "empty": "No explanation"}
+SIDES = ("left", "right")
+LABELS = ("Answer", "Correctness", "Grounding", "Reasoning", "Scope and clarity", "All five")
+
+
+def fmt(value):
+    if value is None:
+        return "—"
+    return f"{value:,}" if type(value) is int else escape(str(value))
+
+
+def table(label, headings, rows):
+    cells = "".join(f'<th scope="col">{escape(h)}</th>' for h in headings)
+    body = "".join(f'<tr><th scope="row">{fmt(k)}</th>'
+                   + "".join(f"<td>{fmt(v)}</td>" for v in values) + "</tr>" for k, *values in rows)
+    return (f'<div tabindex="0" class="scroll"><table aria-label="{escape(label)}">'
+            f"<thead><tr>{cells}</tr></thead><tbody>{body}</tbody></table></div>")
+
+
+def read(path, command):
+    result = dataset.decode(path.read_text("utf-8-sig"))
+    m = result["manifest"]
+    if m["pack"] != dataset.PACK or m["command"] != command:
+        raise ValueError(f"Expected a {command} result for this question pack")
+    return result, m
+
+
+def indexed(items, cases, repeats):
+    slots = review.expected_slots(cases, repeats)
+    rows = {(r["id"], r["repeat"]): r for r in items}
+    if set(rows) != set(slots) or len(rows) != len(items):
+        raise ValueError("Review items do not match the selected cases and repeats")
+    return rows
+
+
+def attach(paths, cases, samples, repeats):
+    if not any(paths):
+        return {}
+    if not all(paths):
+        raise ValueError("Include both answer files or neither")
+    files = [dataset.read_answers(p, cases) for p in paths]
+    if any(review.check_coverage(cases, a) != repeats for a in files) or samples != dataset.digests(files):
+        raise ValueError("Answer files or their order differ from the comparison")
+    return dict(zip(SIDES, files))
+
+
+def probes(paths, cases, m):
+    if not any(paths):
+        return {}, ""
+    if not all(paths[:2]) or bool(paths[2]) != bool(paths[3]):
+        raise ValueError("Include both probes and, optionally, both controls")
+    relevant = {k: v for k, v in cases.items() if "probe" in v}
+    found, rows, settings, twins = {}, [], set(), []
+    for i, path in enumerate(paths):
+        if not path:
+            continue
+        name = ("left", "right", "empty", "source")[i]
+        result, p = read(path, "probe")
+        samples = [m["samples"][i]] if i < 2 else []
+        if (any(m[k] != p[k] for k in ("ids", "split", "repeats"))
+                or p["mode"] != ("answer" if i < 2 else name) or p["samples"] != samples):
+            raise ValueError("Reader inputs do not match the comparison")
+        settings.add(tuple(p[k] for k in ("shared", "model", "effort", "endpoint_digest", "chatmock")))
+        items = indexed(result["items"], relevant, m["repeats"])
+        replies = {k: review.responses(dataset.compact(v["response"])) for k, v in items.items()}
+        values = measurement.transfer(relevant, replies)
+        found[name] = replies
+        v = values["values"]
+        pairs = f'{values["both"]}/{values["pairs"]}' if values["pairs"] else None
+        if values["pairs"]:
+            flags = values["twin_flags"]
+            twins.append([NAMES[name], values["pairs"], values["both"],
+                          flags["same_complete_output"], flags["matches_other_rule"]])
+        rows.append([NAMES[name], f'{values["whole"]}/{values["n"]}', pairs, v["missing"], v["wrong"],
+                     result["evaluator"]["calls"], result["evaluator"].get("rejected", {}).get("calls", 0),
+                     total(result["evaluator"], "total")])
+    if len(settings) != 1:
+        raise ValueError("Use the same reader, settings and givens for all conditions")
+    shared, model, *_ = next(iter(settings))
+    blurb = "Shared facts included." if shared else "No shared facts."
+    desc = f'<p>{escape(model)} tried each changed problem. {blurb} A full pass needs both answers. ' \
+           'A twin pass needs both problems with different rules. Missing and wrong count individual parts. '
+    desc += 'Calls and tokens include rejected replies where recorded.</p>'
+    headers = ("Evidence", "Full", "Twins", "Missing", "Wrong", "Calls", "Rejected", "Reader tokens")
+    change = measurement.reading_changes(relevant, found)
+    labels = {"all": "All changed problems", "source_only": "Solved with source only",
+              "without_help": "Solved without help", "neither": "Missed under both controls"}
+    moves = [[labels[k], v["n"], v["left"], v["right"], len(v["gains"]), len(v["losses"])]
+             for k, v in change.items()]
+    note = '<h3>Where did the reader improve?</h3>' + table(
+        "Reader changes", ("Problems", "Count", "Base", "New", "Gained", "Lost"), moves)
+    if "source_only" in change:
+        note += ('<p class="muted">The second row counts problems solved with the source and missed '
+                 'without help. A reader can guess or supply a missing step. These controls describe '
+                 'this run, and results can change with the reader.</p>')
+    if twins:
+        note += ('<h3>Did the rule make a difference?</h3>'
+                 '<p>Each pair asks the same new question under two different rules. '
+                 'The last two columns flag pairs for inspection. A reader can give the same two '
+                 'values despite the rule change, or give an incorrect result that exactly fits '
+                 'the other rule. The columns can overlap. Missing values never count as matches.</p>'
+                 + table("Sensitivity to a changed rule",
+                         ("Evidence", "Pairs", "Both right", "Same output", "Fits other rule"), twins))
+    evidence = {"data": found, "shared": shared, "losses": set(change["all"]["losses"])}
+    return evidence, '<h2 id="apply">Changed problems</h2>' + desc + table("Transfer", headers, rows) + note
+
+
+def total(side, field, stat="sum"):
+    return (side.get(field) or {}).get(stat)
+
+
+def contrast_table(matched):
+    labels = {"context": "Same material, different requests", "question": "Same request, different material"}
+    data = [[labels[k], r["n"], r["left"], r["right"], r["gained"], r["lost"]]
+            for k, r in matched.items() if r["n"]]
+    if not data:
+        return ""
+    return ('<h3>Did the answer adapt?</h3>'
+            '<p>Every answer in a group must pass all five checks. Each group holds one input fixed '
+            'within a topic and a repetition. Empty context never creates a match. Rows may overlap.</p>'
+            + table("Matched changes", ("Held fixed", "Groups", "Base", "New", "Gained", "Lost"), data))
+
+
+def agreement(cases, decisions, evidence):
+    if not evidence:
+        return ""
+    rows = []
+    for side in SIDES:
+        counts = [0, 0, 0, 0]
+        for pos, answer in evidence["data"][side].items():
+            passed = all(decisions[pos][side].values())
+            solved = review.outcome(cases[pos[0]], answer) == ["correct", "correct"]
+            counts[2*int(not passed) + int(not solved)] += 1
+        rows.append([NAMES[side], *counts])
+    return ('<h3>Did the reviewer and reader agree?</h3>'
+            '<p>Review only means the reply passed all five checks and the reader missed at least one part. '
+            'Reader only means the reverse. Neither outcome on its own identifies the cause.</p>'
+            + table("Review and application", ("System", "Both", "Review only", "Reader only", "Neither"), rows))
+
+
+def reading_length(items, files):
+    if not files:
+        return ""
+    lengths = {}
+    for pos in items:
+        a, b = (files[s][pos]["text"].strip() for s in SIDES)
+        if a and b:
+            lengths[pos] = (len(a), len(b))
+    if not lengths:
+        return ""
+
+    rows = []
+    for label, subset in (("Text on both sides", lengths),
+                          ("Both passed", [p for p in lengths if all(
+                              all(items[p][s].values()) for s in SIDES)])):
+        if not subset:
+            continue
+        base, new = (measurement.distribution([lengths[p][i] for p in subset]) for i in (0, 1))
+        decisive = [p for p in subset if items[p]["winner"] in SIDES and lengths[p][0] != lengths[p][1]]
+        more = sum(items[p]["winner"] == ("right" if lengths[p][1] > lengths[p][0] else "left")
+                   for p in decisive)
+        rows.append([label, len(subset), base["p50"], new["p50"], base["p95"], new["p95"],
+                     more, len(decisive) - more])
+    return ('<h3>Did the reviewer favor longer replies?</h3>'
+            '<p>Lengths count characters including markup, excluding figure observations. '
+            'The last two columns count decisions agreed in both orders when text lengths differed. '
+            'Both passed means each reply met all five checks. Length can vary with substance.</p>'
+            + table("Length and preference",
+                    ("Selection", "Pairs", "Base p50", "New p50", "Base p95", "New p95",
+                     "Longer won", "Shorter won"), rows))
+
+
+def costs(cost, judge):
+    rows = []
+    for key, title in (("input", "Input"), ("cached", "Cached input"), ("uncached", "Uncached input"),
+                       ("output", "Output"), ("reasoning", "Reasoning"), ("total", "Total tokens"),
+                       ("tool_calls", "Tool calls"), ("retrieved_estimate", "Retrieved (est.)"),
+                       ("elapsed_ms", "Latency (ms)")):
+        a, b = (cost[s] for s in SIDES)
+        rows.append([title, total(a, key), total(b, key), cost["all"]["larger"].get(key),
+                     *(total(side, key, p) for p in ("p50", "p95") for side in (a, b))])
+    headers = ("Measure", "Base sum", "New sum", "Larger", "Base p50", "New p50", "Base p95", "New p95")
+    out = ['<h2 id="usage">Measured costs</h2>',
+           '<p>Larger counts requests where the candidate used more. Cached tokens are included in input '
+           'and reasoning in output. A dash means unreported or unavailable.</p>',
+           table("Writer costs", headers, rows)]
+    if "threads" in cost:
+        t = cost["threads"]
+        out.append(f'<p>Complete fixed pairs {fmt(t["complete"])} · Incomplete pairs excluded '
+                   f'{fmt(t["partial"])}. Total tokens across both turns went from {fmt(total(t, "left"))} '
+                   f'to {fmt(total(t, "right"))}.</p>')
+        out.append(table("Costs by turn", ("Turn", "Count", "Δ input", "Δ output", "Δ total", "Larger total"),
+                         [[title, cost[k]["n"], *(total(cost[k]["delta"], key) for key in ("input", "output", "total")),
+                           cost[k]["larger"]["total"]]
+                          for k, title in (("first", "Initial or standalone"), ("follow", "Follow-up"))]))
+        out.append('<p class="muted">Each change is the candidate sum minus the baseline sum, in tokens.</p>')
+    if len(cost.get("by_skill", {})) > 1:
+        data = [[skill, d["n"], *(total(d["delta"], k) for k in ("input", "output", "total")),
+                 d["larger"]["input"], d["larger"]["total"]] for skill, d in cost["by_skill"].items()]
+        out.append('<h3>Token changes by task</h3><p>Positive values mean the candidate used more tokens. '
+                   'The last two columns count requests.</p>' + table(
+                       "Costs by task", ("Skill", "Pairs", "Δ input", "Δ output", "Δ total", "Larger input", "Larger total"),
+                       data))
+    for metric, rows in cost.get("increases", {}).items():
+        if not rows:
+            continue
+        title = "Input" if metric == "input" else "Total"
+        out.append(f'<h3>{title} increases</h3>' + table(
+            title + " increases", ("Question", "Repeat", "Base", "New", "Increase"),
+            [[r[k] for k in ("id", "repeat", "left", "right", "delta")] for r in rows[:5]]))
+        if len(rows) > 5:
+            out.append(f'<p class="muted">Showing the largest five of {len(rows)} observed increases. '
+                       'The comparison JSON lists all of them.</p>')
+    if cost["flags"]:
+        out.append('<p class="warn">Check ' + ", ".join(escape(x) for x in cost["flags"]) + ".</p>")
+    out.append(f'<p class="muted">Separate review cost of {fmt(judge["calls"])} calls and '
+               f'{fmt(total(judge, "total"))} tokens. No projected savings from future turns.</p>')
+    if judge.get("rejected"):
+        rejected = judge["rejected"]
+        out.append(f'<p>Included in review cost but excluded from scoring '
+                   f'· {fmt(rejected["calls"])} rejected · {fmt(total(rejected, "total"))} tokens.</p>')
+    return "".join(out)
+
+
+def paragraph(title, text):
+    return f"<h3>{escape(title)}</h3><pre>{escape(text)}</pre>" if text else ""
+
+
+def detail(pos, c, r, answers, transfers):
+    key, rep = pos
+    win = r["winner"]
+    before, after = (all(r[s].values()) for s in SIDES)
+    change = " · lost pass" if before and not after else " · new pass" if after and not before else ""
+    missed_probe = pos in transfers.get("losses", set())
+    if missed_probe:
+        change += " · reader regression"
+    tone = "warn" if missed_probe or before and not after else "good" if after and not before else ""
+    label = escape(NAMES[win] + change)
+    out = [f'<details><summary><span class="badge {tone}">{label}</span>',
+           escape(c["input"]["question"]), '</summary>',
+           f'<small>{escape(key)} · {escape(c["skill"])} · repeat {fmt(rep)}</small>',
+           paragraph("Given material", c["input"]["context"]), '<div class="grid answers">']
+    for s in SIDES:
+        missed = [t for k, t in zip(review.DIMENSIONS, LABELS) if not r[s][k]]
+        out.append(f'<div><h3>{NAMES[s]}</h3>')
+        if missed:
+            out.append('<p class="warn">Check ' + ", ".join(missed) + "</p>")
+        else:
+            out.append('<p class="good">All five passed</p>')
+        if answers:
+            value = answers[s][pos]
+            out.append("<pre>" + escape(value["text"]) + "</pre>")
+            out.append(paragraph("Visible figure details", value.get("observations")))
+            out.append(f'<p><small>{fmt(measurement.counters(value)["total"])} tokens</small></p>')
+        out.append("</div>")
+    out += ['</div><div class="review">', paragraph("What mattered", c["requirement"])]
+    for i, reason in enumerate(r["reasons"]):
+        first = "right" if review.right_first(key, rep) != bool(i) else "left"
+        other = "left" if first == "right" else "right"
+        verdict = NAMES[r["orders"][i]["winner"]]
+        out.append(paragraph(f'A = {NAMES[first]} · B = {NAMES[other]} · Verdict {verdict}', reason))
+    if transfers and "probe" in c:
+        probe = c["probe"]
+        if transfers["shared"]:
+            out.append(paragraph("Shared facts", probe.get("givens")))
+        out.append(paragraph("Changed problem", probe["question"]))
+        out.append(paragraph("Expected", dataset.compact(probe["answers"])))
+        for name, replies in transfers["data"].items():
+            out.append(paragraph(NAMES[name], dataset.compact(replies[pos])))
+    out.append("</div></details>")
+    return "".join(out)
+
+
+def stability(summary):
+    def points(x):
+        return f"{100*x:+.1f}" if abs(x) >= .0005 else "0.0"
+
+    def span(pair):
+        return " to ".join(points(n) for n in pair) if pair else None
+
+    stats = []
+    for k, title in (("full_pass", "Full pass rate"), ("preference", "Wins minus losses")):
+        change = summary[k]
+        stats.append([title, points(change["mean"]), span(change["omit_one"]), span(change["middle_95"])])
+    desc = (f'<h3>How much does the topic matter?</h3><p>Each of the {fmt(summary["n"])} families '
+            'gets equal weight. Changes are in percentage points. Positive values favor the candidate.</p>')
+    if summary["draws"]:
+        note = (f'The middle 95% covers {fmt(summary["draws"])} resamples of these families. '
+                'Repetitions of the same topic stay together. This checks sensitivity to the mix of questions.')
+    else:
+        note = 'Resampling is omitted for fewer than ten families.'
+    headers = ("Change", "Mean", "Omit one family", "Middle 95%")
+    return desc + table("Family sensitivity", headers, stats) + f'<p class="muted">{note}</p>'
+
+
+def render(args, book):
+    result, m = read(args.comparison, "compare")
+    cases = {k: book[k] for k in m["ids"]}
+    if len(cases) != len(m["ids"]) or any(c["split"] != m["split"] for c in cases.values()):
+        raise ValueError("Comparison IDs do not match the split")
+    items = indexed(result["items"], cases, m["repeats"])
+    for d in items.values():
+        if (d["winner"] not in (*SIDES, "split", "tie") or not isinstance(d["reasons"], list)
+                or len(d["reasons"]) != 2
+                or any(set(d[s]) != set(review.DIMENSIONS) or
+                       any(type(x) is not int or x not in (0, 1) for x in d[s].values()) for s in SIDES)):
+            raise ValueError("Invalid comparison record")
+        for reason in d["reasons"]:
+            dataset.text(reason, "review reason")
+        readings = []
+        if not isinstance(d.get("orders"), list) or len(d["orders"]) != 2:
+            raise ValueError("Each comparison needs both orders")
+        for i, (order, reason) in enumerate(zip(d["orders"], d["reasons"])):
+            first = "right" if review.right_first(d["id"], d["repeat"]) != bool(i) else "left"
+            if order["first"] != first or order["winner"] not in ("left", "right", "tie"):
+                raise ValueError("Unexpected review order")
+            for side in SIDES:
+                if (not isinstance(order[side], list) or len(order[side]) != len(review.DIMENSIONS)
+                        or any(type(k) is not int or k not in (0, 1) for k in order[side])):
+                    raise ValueError("Invalid review scores")
+            readings.append(dict(order, order=first, reason=reason))
+        scored = measurement.decision(*readings)
+        if any(scored[k] != d[k] for k in (*SIDES, "winner")):
+            raise ValueError("Summary disagrees with individual reviews")
+    scores = measurement.summarize(cases, items)
+    files = attach([args.left, args.right], cases, m["samples"], m["repeats"])
+    money = measurement.paired_cost(cases, *files.values()) if files else result["writer"]
+    evidence, applications = probes([args.probe_left, args.probe_right, args.empty, args.source], cases, m)
+    out = ['<!doctype html><html lang="en"><meta charset="utf-8">',
+           '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
+           'base-uri \'none\'; form-action \'none\'">',
+           '<meta name="viewport" content="width=device-width, initial-scale=1">',
+           '<title>Foothold · Paired report</title>', f'<style>{CSS}</style><body>',
+           f'<header><b>Foothold / {escape(m["version"])}</b><nav><a href="#scores">Scores</a>',
+           '<a href="#apply">Application</a>' if applications else "",
+           '<a href="#usage">Cost</a><a href="#cases">Cases</a></nav></header>',
+           f'<main><h1>{len(items)} paired review{"s" if len(items) != 1 else ""}</h1>',
+           f'<p>{escape(m["split"].capitalize())} · {len(cases)} question{"s" if len(cases) != 1 else ""} · '
+           f'{fmt(m["repeats"])} generation{"s" if m["repeats"] != 1 else ""} per question · '
+           f'{escape(m["model"])} reviewed both orders</p><dl>']
+    for side in ("right", "left", "tie", "split"):
+        title = {"left": "Baseline wins", "right": "Candidate wins"}.get(side, NAMES[side])
+        out.append(f'<div><dt>{title}</dt><dd>{scores["verdicts"][side]}</dd></div>')
+    out.append("</dl>")
+    presentation = scores["presentation"]
+    if presentation:
+        out.append(f'<p class="muted">Across both orders, the first answer won '
+                   f'{fmt(presentation.get("first", 0))} reviews and the second won '
+                   f'{fmt(presentation.get("second", 0))}. Ties accounted for {fmt(presentation.get("tie", 0))}.</p>')
+    out.extend(['<p class="muted">A win or tie requires agreement in both orders. '
+                'A disagreement can include one tie.</p><h2 id="scores">Where did the answers change?</h2>',
+                f'<p>The candidate passed all five checks in {scores["right"]["all"]} of {scores["n"]} '
+                f'comparisons. The baseline passed in {scores["left"]["all"]}. Each check must pass in '
+                'both reviews.</p><div class="grid">',
+                table("Dimensions", ["Dimension", "Base", "New", "Gained", "Lost"],
+                      [[t, scores["left"][k], scores["right"][k],
+                        scores["changes"][k]["gain"], scores["changes"][k]["loss"]]
+                       for k, t in zip(review.DIMENSIONS, LABELS)] +
+                      [[LABELS[-1], scores["left"]["all"], scores["right"]["all"],
+                        len(scores["improvements"]), len(scores["regressions"])]]),
+                table("Full passes", ["Skill", "Pairs", "Baseline", "Candidate"],
+                      [[s, v["n"], v["left"]["all"], v["right"]["all"]]
+                       for s, v in scores["by_skill"].items()]), "</div>",
+                contrast_table(scores["matched"]), stability(scores["stability"]), applications,
+                agreement(cases, items, evidence), reading_length(items, files),
+                costs(money, result["evaluator"]), '<h2 id="cases">Read the cases</h2>',
+                '<p>Regressions come first. Open a question to check both reviews.</p>'])
+
+    def priority(pos):
+        r = items[pos]
+        return (not (all(r["left"].values()) and not all(r["right"].values())
+                     or pos in evidence.get("losses", set())),
+                all(r["right"].values()), r["winner"] != "left", pos)
+
+    out.extend(detail(pos, cases[pos[0]], items[pos], files, evidence) for pos in sorted(items, key=priority))
+    out.append(f'</main><footer>Pack {dataset.PACK}<br>Model reviews and reader trials estimate usability. '
+               'They do not measure human learning.</footer></body></html>\n')
+    return "".join(out)
