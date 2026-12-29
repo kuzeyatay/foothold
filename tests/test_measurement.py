@@ -13,6 +13,63 @@ def receipt(pin=100, output=20, cached=80):
 
 
 class AccountingTests(unittest.TestCase):
+    def test_first_use_is_a_literal_diagnostic_without_a_grade(self):
+        for phrase, expected in (
+            ("**EDC** (editor’s date code)", "together"),
+            ("Editor’s date code (EDC) applies.", "together"),
+            ("EDC means editor's date code.", "separate"),
+            ("EDC is shown. EDC (editor's date code).", "separate"),
+            ("EDC was entered yesterday.", "short_only"),
+            ("Look for the editor's date code.", "full_only"),
+            ("ZEDC", "neither"),
+        ):
+            self.assertEqual(m.expansion_status(phrase, "EDC", "editor's date code"), expected, phrase)
+        self.assertEqual(m.expansion_status("SKU (stock-keeping unit)", "SKU", "stock keeping unit"), "together")
+        cases = dataset.select(dataset.load(), "meaning")
+        left = {(k, 1): {"text": ""} for k in cases}
+        right = {slot: {"text": "WMS (warehouse management system). SKU."} for slot in left}
+        info = m.first_mentions(cases, left, right)
+        self.assertEqual(info["n"], 8)
+        self.assertEqual(info["left"]["neither"], 8)
+        self.assertEqual(info["right"]["together"], 1)
+        self.assertEqual(info["right"]["short_only"], 1)
+        self.assertEqual(sum(info["right"].values()), 8)
+        with self.assertRaises(ValueError):
+            m.first_mentions(cases, left, {})
+
+    def test_a_correct_result_can_lose_the_worked_step(self):
+        cases = dataset.select(dataset.load(), "worked", family=["work-Relay"])
+        work, control = sorted(cases, key=lambda k: cases[k]["skill"])
+        yes = dict.fromkeys(review.DIMENSIONS, 1)
+        gaps = dict(yes, bridge=0)
+        wrong = dict(yes, correct=0)
+        rows = {
+            (work, 1): {"left": yes, "right": gaps},
+            (work, 2): {"left": wrong, "right": yes},
+            (control, 1): {"left": yes, "right": gaps},
+        }
+        results = m.worked_steps(cases, rows)
+        self.assertEqual(set(results), {"calculation"})
+        calc = results["calculation"]
+        self.assertEqual(calc["n"], 2)
+        self.assertEqual(calc["left"], {"supported": 1, "correct_without_step": 0})
+        self.assertEqual(calc["right"], {"supported": 1, "correct_without_step": 1})
+        self.assertEqual(calc["lost"], [[work, 1]])
+        self.assertEqual(calc["gained"], [[work, 2]])
+        self.assertFalse(m.worked_steps(cases, {(control, 1): rows[control, 1]}))
+
+    def test_disagreement_on_the_equation_does_not_pass(self):
+        ok = [1, 1, 1, 1, 1]
+        case = next(iter(dataset.select(dataset.load(), "worked", skill=["derivation"]).values()))
+        decision = m.decision(
+            dict(order="left", left=ok, right=ok, winner="tie", reason="same"),
+            dict(order="right", left=ok, right=[1, 1, 1, 0, 1], winner="left", reason="step"))
+        result = m.summarize({"x": case}, {("x", 1): decision})
+        self.assertEqual(result["working"]["derivation"]["lost"], [["x", 1]])
+        self.assertEqual(result["verdicts"]["split"], 1)
+        old = m.summarize({"x": dict(case, split="test")}, {("x", 1): decision})
+        self.assertNotIn("working", old)
+
     def test_subsets_counted_once_and_missing_is_unknown(self):
         result = m.measured([receipt(), receipt(100,30)])
         self.assertEqual(result["total"]["sum"], 250)

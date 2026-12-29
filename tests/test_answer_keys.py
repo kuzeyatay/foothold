@@ -4,7 +4,7 @@ The catalogue is deliberately finite. Each check is a second calculation on
 the *new* inputs. The release must account for every probed ID exactly once.
 """
 from collections import defaultdict
-from math import ceil
+from math import ceil, log10
 import unittest
 
 from foothold import dataset
@@ -32,8 +32,11 @@ class AnswerKeys(unittest.TestCase):
         self.requests()
         self.everyday()
         self.field()
+        self.worked()
+        self.meaning()
+        self.sections()
         self.assertEqual(list(self.remaining), [])
-        self.assertEqual(self.count, 92)
+        self.assertEqual(self.count, 138)
 
     def check(self, family, *calculations):
         rows = self.remaining.pop(family)
@@ -47,6 +50,82 @@ class AnswerKeys(unittest.TestCase):
             with self.subTest(row["id"], family=family):
                 self.assertEqual(row["probe"]["answers"], list(values))
             self.count += 1
+
+    def sections(self):
+        def check(name, pair):
+            self.check("section-" + name, pair)
+        check("Trolley", [150 / 3, 12 * 3])
+        check("Sounds", [3 ** 2, 10 * log10(10 ** 2)])
+        lower = 1 / (1 / 6 + 1 / 12)
+        check("Bench", [lower, 12 * lower / (6 + lower)])
+        check("Stencil", [round(.4 - .3, 2), round(.3 - .05, 2)])
+        check("Bakery", [5 * 4 + 3, 3])
+        area = (8 / 2) ** 2
+        check("Spotlight", [area, 1 / area])
+        check("Library", [len(set([1, 1, 1])), len(set([1, 2, 3]))])
+        check("Gear", [15 * 80, 15 * 80 / 40])
+        check("Votes", [12 + 6, ceil((12 + 6) * 2 / 3)])
+        check("Ink", [200 - 9, (200 - 9) * 6])
+        states, on = [], False
+        for temperature in (31, 27, 25, 27):
+            on = temperature >= 30 or (on and temperature > 26)
+            if temperature == 27:
+                states.append("on" if on else "off")
+        check("Threshold", states)
+        check("Studio", [17 - cut for cut in (12, 15)])
+
+    def meaning(self):
+        def check(name, pair):
+            self.check("meaning-" + name, pair)
+        check("Glass", [yes(1.8 <= thickness <= 2.1) for thickness in (1.9, 2.2)])
+        check("Bag", [20, 20 + 4])
+        check("Loom", [40 * width for width in (2.5, 50)])
+        check("Ticket", [200, 200 - 18])
+        check("Fruit", [8, 2000 / 8])
+        check("Copies", list(map(int, "11/32".split("/"))))
+        check("Raster", [pixels / 300 for pixels in (600, 1350)])
+        check("Clock", [yes(duration <= 45) for duration in (45, 46)])
+        counts = {"red": 4, "black": 6}
+        check("Parcel", [len(counts), sum(counts.values())])
+        check("Notes", [copied for copied, published in [(2012, 2016), (2014, 2016)]])
+        check("Wheel", [seconds * 90 / 60 for seconds in (20, 3 * 60)])
+        mirror = {"left": "right", "right": "left"}
+        check("Motion", [mirror[side] for side in ("right", "left")])
+        check("Round", [3 * rounds for rounds in (1, 4)])
+        check("Music", [beats * 60 / 120 for beats in (1, 6)])
+
+    def worked(self):
+        def check(name, pair):
+            self.check("work-" + name, pair)
+
+        check("Counter", [(b - a) / 12 for a, b in [(14, 44), (100, 109)]])
+        on = 3 / (3 + 9)
+        check("Beacon", [on, 9 * on])
+        area = 60 * 60 / 100
+        check("Print", [area, 100 - area])
+        check("Flags", [18 * 100 / k for k in [30, 24]])
+        hours = 18 / 6 + 18 / 9
+        check("FerrySpeeds", [hours, 36 / hours])
+        check("MemoryCard", divmod(1024 - 24, 7))
+        check("PulseCount", [6 * 3, 90 / 6 - 3])
+        check("HalfLife", [96 / 2**n for n in [1, 4]])
+        check("Relay", [0.5**n for n in [2, 4]])
+        size = 300 * 0.12
+        check("Stack", [size, size * 0.75])
+        check("Crates", [(load - 4) * 1000 / 750 for load in [10, 19]])
+        check("Tiles", [500 // 25, (500 * 200) // (25**2)])
+        mass = 100 + 50
+        check("Mix", [mass, (10 + 50) * 100 / mass])
+        check("Margin", [(100 - 50) * 100 / base for base in (100, 50)])
+        check("Drum", [25 / 5, 25 * 0.4 / 5])
+        check("Frame", [(frame - 1) / 24 for frame in (61, 97)])
+        check("Drift", [(3 * (9 + x) + 20) - (3 * 9 + 20) for x in (5, -2)])
+        corners = 4 * 3**2
+        check("Window", [corners, corners + 2 * 3 * (12 + 8)])
+        net = 10 - 10 / 4
+        check("Chain", [net, 60 / net])
+        n = next(i for i in range(100) if 12 + 6*i == 30 + 3*i)
+        check("Match", [n, 12 + 6*n])
 
     def twins(self):
         def check(name, first, second):

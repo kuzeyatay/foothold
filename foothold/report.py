@@ -116,6 +116,36 @@ def total(side, field, stat="sum"):
     return (side.get(field) or {}).get(stat)
 
 
+def terminology_table(scores):
+    if not scores:
+        return ""
+    rows = [[label, scores["n"], *[scores[s][k] for k in
+             ("together", "separate", "short_only", "full_only", "neither")]]
+            for s, label in (("left", "Base"), ("right", "New"))]
+    return ('<h2>Could the reader unpack the abbreviation?</h2>'
+            '<p>Each entry checks one known short form in one answer. Together counts the full name in '
+            'parentheses beside the first use or the reverse. Separate means both appear elsewhere or '
+            'use different punctuation. Plain words may work just as well. These text matches never '
+            'change the grades.</p>'
+            + table("First use", ["Version", "Checks", "Together", "Separate", "Short only",
+                                  "Full only", "Neither"], rows))
+
+
+def working_table(scores):
+    rows = scores.get("working")
+    if not rows:
+        return ""
+    cells = [[kind, g["n"], g["left"]["supported"], g["right"]["supported"],
+              g["left"]["correct_without_step"], g["right"]["correct_without_step"],
+              len(g["gained"]), len(g["lost"])] for kind, g in rows.items()]
+    return ('<h2>Could the reader see how it works?</h2>'
+            '<p>Supported explanations passed correctness, grounding and reasoning in both orders. '
+            'The two gap columns count replies that passed correctness but missed the decisive step. '
+            'A correct conclusion can still leave out the calculation. Short delivery tasks are scored separately.</p>'
+            + table("Worked steps", ["Task", "Pairs", "Base supported", "New supported", "Base gaps",
+                                     "New gaps", "Gained", "Lost"], cells))
+
+
 def contrast_table(matched):
     labels = {"context": "Same material, different requests", "question": "Same request, different material"}
     data = [[labels[k], r["n"], r["left"], r["right"], r["gained"], r["lost"]]
@@ -332,6 +362,9 @@ def render(args, book):
     scores = measurement.summarize(cases, items)
     files = attach([args.left, args.right], cases, m["samples"], m["repeats"])
     money = measurement.paired_cost(cases, *files.values()) if files else result["writer"]
+    terms = measurement.first_mentions(cases, *files.values()) if files else result.get("first_mentions")
+    if files and terms != result.get("first_mentions", {}):
+        raise ValueError("First-mention counts differ from attached replies")
     evidence, applications = probes([args.probe_left, args.probe_right, args.empty, args.source], cases, m)
     out = ['<!doctype html><html lang="en"><meta charset="utf-8">',
            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
@@ -368,6 +401,8 @@ def render(args, book):
                 table("Full passes", ["Skill", "Pairs", "Baseline", "Candidate"],
                       [[s, v["n"], v["left"]["all"], v["right"]["all"]]
                        for s, v in scores["by_skill"].items()]), "</div>",
+                working_table(scores),
+                terminology_table(terms),
                 contrast_table(scores["matched"]), stability(scores["stability"]), applications,
                 agreement(cases, items, evidence), reading_length(items, files),
                 costs(money, result["evaluator"]), '<h2 id="cases">Read the cases</h2>',

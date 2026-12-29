@@ -15,11 +15,109 @@ class DatasetTests(unittest.TestCase):
     def setUpClass(cls):
         cls.book = data.load()
 
+    def test_meaning_sources_are_paired_and_grading_criteria_are_private(self):
+        rows = data.select(self.book, "meaning")
+        self.assertEqual(sum(len(r.get("gloss", [])) for r in rows.values()), 8)
+        families = {}
+        for row in rows.values():
+            families.setdefault(row["family"], []).append(row)
+            copy_row = dict(row, gloss="hidden gloss", requirement="hidden target", pitfall="hidden warning")
+            self.assertEqual(data.export_task(copy_row), data.export_task(row))
+            self.assertEqual(data.writer_messages(copy_row), data.writer_messages(row))
+            if row["skill"] == "brief":
+                self.assertNotIn("gloss", row)
+                self.assertNotIn("probe", row)
+        self.assertEqual(len(families), 20)
+        for family, (first, second) in families.items():
+            self.assertEqual(first["input"]["context"], second["input"]["context"], family)
+            self.assertNotEqual(first["input"]["question"], second["input"]["question"])
+            self.assertNotEqual(first["skill"], "brief")
+            self.assertEqual(second["skill"], "brief")
+        bad = next(row for row in rows.values() if "gloss" in row)
+        for gloss in ([], ["QC"], [["QC", "invented words"]], bad["gloss"] * 2):
+            with self.assertRaises(ValueError):
+                data.validate([dict(bad, gloss=gloss)])
+
+    def test_introductions_and_reference_edits_have_the_same_source(self):
+        rows = data.select(self.book, "sections")
+        self.assertEqual(sum(len(r.get("gloss", [])) for r in rows.values()), 4)
+        families = {}
+        for case in rows.values():
+            families.setdefault(case["family"], []).append(case)
+            self.assertEqual("probe" in case, case["skill"] == "introduce")
+        for teach, edit in families.values():
+            self.assertEqual(teach["input"]["context"], edit["input"]["context"])
+            self.assertNotEqual(teach["input"]["question"], edit["input"]["question"])
+            self.assertEqual([teach["skill"], edit["skill"]], ["introduce", "edit"])
+
+    def test_each_worked_explanation_has_a_short_same_passage_control(self):
+        families = {}
+        for case in data.select(self.book, "worked").values():
+            families.setdefault(case["family"], []).append(case)
+        self.assertEqual(len(families), 28)
+        for key, rows in families.items():
+            with self.subTest(key):
+                self.assertEqual(len(rows), 2)
+                self.assertEqual(rows[0]["input"]["context"], rows[1]["input"]["context"])
+                self.assertNotEqual(rows[0]["input"]["question"], rows[1]["input"]["question"])
+                self.assertEqual(sum(r["skill"] == "deliver" for r in rows), 1)
+                for row in rows:
+                    self.assertEqual("probe" in row, row["skill"] in ("calculation", "derivation"))
+
+    def test_reader_has_the_rule_before_testing_the_boundary(self):
+        # Keep conventions explicit in the source control. Explanations
+        # are evaluated separately, with no access to the original card.
+        rows = data.select(self.book, "meaning")
+        for family, clue in (("Clock", "45 minutes or less"),
+                             ("Motion", "performer's point of view")):
+            case, = (r for r in rows.values() if r["family"] == "meaning-" + family and "probe" in r)
+            def evidence(mode):
+                messages = review.reader_messages(case, {"text": "response"}, mode)
+                return json.loads(messages[1]["content"])["evidence"]
+            self.assertIn(clue, evidence("source")["text"])
+            self.assertEqual(evidence("answer"), {"text": "response"})
+            self.assertEqual(evidence("empty"), {})
+
+    def test_calibration_can_exchange_a_lesson_and_its_reference_job(self):
+        for split in ("worked", "meaning", "sections"):
+            cases = data.select(self.book, split)
+            samples = {(k, i): {"text": k} for k, i in review.expected_slots(cases, 2)}
+            swapped = suite.mismatched(cases, samples)
+            self.assertEqual(len(swapped), 2 * len(cases))
+            for row in swapped:
+                a, b = cases[row["id"]], cases[row["text"]]
+                self.assertEqual(a["family"], b["family"])
+                self.assertNotEqual(a["skill"], b["skill"])
+                self.assertEqual(a["input"]["context"], b["input"]["context"])
+                self.assertNotEqual(a["input"]["question"], b["input"]["question"])
+
+    def test_only_reviewers_receive_the_working_criterion(self):
+        answer = {"text": "This is an answer."}
+        for task in self.book.values():
+            prompt, _ = review.compare_messages(task, answer, answer, False)
+            if task["split"] not in ("worked", "sections"):
+                self.assertEqual(prompt["content"], review.REVIEW)
+                continue
+            rubric = review.WORKED if task["split"] == "worked" else review.SECTIONS
+            note = rubric[task["skill"]]
+            self.assertIn(note, prompt["content"])
+            self.assertNotIn(note, str(data.writer_messages(task)))
+            # A short lookup can legitimately repeat words in the passage.
+            hidden = dict(task, requirement="hidden rule", pitfall="secret", skill="other")
+            self.assertEqual(data.export_task(task), data.export_task(hidden))
+            self.assertEqual(data.writer_messages(task), data.writer_messages(hidden))
+            if task.get("probe"):
+                self.assertNotIn(note, str(review.reader_messages(task, answer)))
+        self.assertIn("visible", review.WORKED["calculation"])
+        self.assertIn("No equation", review.WORKED["mechanism"])
+        self.assertIn("No explanation", review.WORKED["deliver"])
+
     def test_split_by_family(self):
         seen = set()
-        sizes = [(112, 57, 36), (24, 8, 8), (104, 64, 36), (24, 8, 4), (118, 74, 8)]
+        sizes = [(112, 57, 36), (24, 8, 8), (104, 64, 36), (24, 8, 4), (118, 74, 8),
+                 (56, 28, 20), (40, 20, 14), (24, 12, 12)]
         self.assertEqual(len(data.SPLITS), len(sizes))
-        self.assertEqual(len(self.book), 382)
+        self.assertEqual(len(self.book), 502)
         for split, expected in zip(data.SPLITS, sizes):
             cases = data.select(self.book, split)
             summary = data.inventory(cases)

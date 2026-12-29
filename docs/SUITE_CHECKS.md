@@ -35,9 +35,27 @@ A reader can also solve the new problem independently. In a different setting, [
 
 To check this, the suite includes pairs with exactly the same application question and different rules. The correct results differ. Asking an unaided reader twice and accepting its luckier guess would reward chance. Identical requests share a single response within a repetition. Check whether the reader solves both members with their respective explanations. If the reader gives identical values, or supplies the other rule's answer, inspect the original reasoning before concluding where it went wrong.
 
+## What changes when a familiar word becomes a label?
+
+Four boxes marked 12 can contain 48 pencils. A workshop can also use 12 as a catalogue number. A useful answer identifies the job the number does here. If a table gives the permitted sizes, the reader should know which entry to check. When the same reader asks for the catalogue code alone, a paragraph on measurement earns no credit.
+
+The **meaning** set changes the request on the same passage. It includes real limits, conventional names, familiar words with a local sense, supplied abbreviations and missing or ambiguous expansions. The reviewer checks whether a reader can act on the meaning. A separate text count checks whether certain short forms and expansions appear together when first used.
+
+[One randomized study](https://jamanetwork.com/journals/jamanetworkopen/fullarticle/2792294) found a benefit from expanding abbreviations in clinical records. [Work on biology vocabulary](https://pubmed.ncbi.nlm.nih.gov/30707640/) found that prior exposure to a word could coexist with inaccurate self-assessment. Neither result establishes that one punctuation style is necessary. An invented or irrelevant expansion remains an error even if it looks tidy.
+
+## Can the reader reconstruct the calculation?
+
+The **worked** set pairs each request for reasoning with a narrow task on the same information. A calculation should show which values enter the operation and why. A derivation should connect the required effect to the new term. Some problems call for tracing a sequence of events with no equation. A related delivery request might require only a number or the exact text of a label.
+
+The **sections** set gives the writer material that assumes some background, then asks for an introduction or a focused edit. Picture a handbook that begins with a reorder formula. Can a first-time employee work out why an order has to cover both the days before delivery and the reserve? The reference version may need the formula alone. An introduction can start with a direct answer. A novice still needs to see why each part follows before a later step relies on it.
+
+[Research on translating situations into equations](https://people.umass.edu/~clement/pdf/Translation%20Difficulties%20in%20Learning%20Math.pdf#page=3) documents errors such as reversing a relationship. [A review of concrete and abstract representations](https://eric.ed.gov/?id=EJ1036777) discusses how a familiar case can help make symbols meaningful. These results motivate testing the connection. Counting formulas cannot tell us whether the relation is right.
+
+The reader test changes the values and checks both outputs independently. Some problems are solvable with ordinary background knowledge, especially when common givens include the rate. Look at the empty control before interpreting a successful answer. The probes test immediate use by another model. They cannot establish long-term learning in people.
+
 ## What the release checks establish
 
-The suite contains 382 invented requests. Of these, 92 have a new problem with two independently scored values. The writer receives only the original request and supplied background. The reviewer sees the criteria and both visible responses. The separate reader receives the response and a changed problem. Its numerical or categorical key stays local.
+The suite contains 502 invented requests. Of these, 138 have a new problem with two independently scored values. The writer receives only the original request and supplied background. The reviewer sees the criteria and both visible responses. The separate reader receives the response and a changed problem. Its numerical or categorical key stays local.
 
 The pack has no user transcripts or preferred model replies. Prompts, synthetic context and evaluation conditions are public. Keep the pack away from a writer with file or browsing access. Send that writer the output of `export` in an isolated environment. Avoid treating any public test as permanently unseen.
 
@@ -103,6 +121,16 @@ For each of the two application tasks, I tested both generations with either set
 To check that the revised notes still catch errors, I made a copy of each of the eight replies in the second set. I changed one material detail per copy, such as the limit on unused stamps or the punctuation of a requested exact quotation. The reviewer preferred the intact reply in both orders in all 8 comparisons. All eight altered replies failed at least one check. This small control tests the targeted distinctions only.
 
 These are calibration results on cases that exposed a problem. The reviewer can vary across runs. Keep the original results, distinguish the pack versions and use new tasks to evaluate a writer.
+
+### Does the reviewer notice a different request on the same material?
+
+For version 1.3.0 I took two requests per source on nine topics. The worked topics were printing, half-life and glaze. The meaning topics were glass, print resolution and numbered copies. The sections topics were sound levels, gears and library records. For each of the 18 requests I paired the original response with the response to the other request. Both used the same background. The `mismatch` command creates this control.
+
+The reviewer preferred the matching response in both orders for all 18 requests. Of the matching replies, 14 passed every check in both orders. None of the mismatches did. All six mismatched sections responses were judged factually correct and all six failed to answer the question. This is an intentionally easy control for scope. It does not distinguish two plausible teaching approaches.
+
+Three draft section rubrics prescribed too much. A gear ratio can follow from one revolution or from a minute of motion. A writer can track sheets and invitations without first making a deliberate unit error. A guide can explain why a fan stays on or off at the same temperature without discussing design objectives. The final criteria allow these routes. I repeated the comparison on the same two pairs per topic after changing the criteria. All 12 replies passed the reasoning check. One still failed correctness because two marks returned together, whereas the prose placed one return before the other. Keep checks of reasoning and correctness separate.
+
+I used existing synthetic answers from GPT-6.3 Astra. GPT-6.2 Sol reviewed each pair in both orders at medium effort. The 36 mismatch reviews and 12 rubric checks consumed 267,443 reported tokens in total, including server overhead. These are offline reviewer costs only. The writer was not run again. The topics had already been inspected and the outcomes are calibration data.
 
 ### A reviewer can miss a misleading first sentence
 

@@ -7,8 +7,8 @@ from collections import Counter, defaultdict
 from importlib.resources import files
 from pathlib import Path
 
-PACK = "ae65b40f7d454c085d74143436939be4c041cc317f51e7bd491b388b5d9152ff"
-SPLITS = ("development", "validation", "test", "everyday", "contrast")
+PACK = "55a173742a1dff29b5fbfa78eec08b555a2e8f98636fe6b914765a226728f2c8"
+SPLITS = ("development", "validation", "test", "everyday", "contrast", "worked", "meaning", "sections")
 
 
 def compact(obj):
@@ -84,6 +84,21 @@ def validate(items):
             raise ValueError(f"Mixed or invalid split for {family}")
         for name in ("requirement", "pitfall", "skill"):
             text(c[name], name)
+        if "gloss" in c:
+            entries = c["gloss"]
+            if (split not in ("meaning", "sections") or c["skill"] in ("brief", "edit")
+                    or not isinstance(entries, list) or not entries):
+                raise ValueError(f"Unexpected gloss list for {key}")
+            seen = set()
+            for entry in entries:
+                if not isinstance(entry, list) or len(entry) != 2:
+                    raise ValueError(f"Expected short and full form for {key}")
+                short, full = (text(word, "gloss").casefold() for word in entry)
+                if short in seen or not short.isalnum() or len(full.split()) < 2 or short == full:
+                    raise ValueError(f"Invalid short form for {key}")
+                if short not in visible["context"].casefold() or full not in visible["context"].casefold():
+                    raise ValueError(f"Missing expansion in source for {key}")
+                seen.add(short)
         if "turn" in c:
             if type(c["turn"]) is not int or c["turn"] not in (1, 2):
                 raise ValueError(f"Bad turn for {key}")

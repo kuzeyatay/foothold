@@ -13,14 +13,17 @@ class ReportTests(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.folder = Path(d.name)
-        self.cases = dataset.select(dataset.load(), family=["reconstruct-Gate"])
+        self.prepare("development", "reconstruct-Gate")
+
+    def prepare(self, split, family, candidate="a different record"):
+        self.cases = dataset.select(dataset.load(), split, family=[family])
         self.ids = sorted(self.cases)
-        self.manifest = {"version": __version__, "pack": dataset.PACK, "ids": self.ids, "split": "development",
+        self.manifest = {"version": __version__, "pack": dataset.PACK, "ids": self.ids, "split": split,
                          "model": "evaluator", "effort": "", "repeats": 1, "endpoint_digest": "a", "chatmock": False}
         self.slots = review.expected_slots(self.cases, 1)
         self.files = {}
         self.writers = []
-        for name, body in (("left", 'X & Y <script>alert(1)</script>'), ("right", "a different record")):
+        for name, body in (("left", 'X & Y <script>alert(1)</script>'), ("right", candidate)):
             rows = {(key, i): {"id": key, "text": body} for key, i in self.slots}
             self.files[name] = self.folder / (name + ".jsonl")
             self.files[name].write_text(suite.jsonl(rows.values()), encoding="utf8")
@@ -36,6 +39,9 @@ class ReportTests(unittest.TestCase):
                 dict(left=[1]*5, right=[1]*5, winner="tie", order=second, reason="two"),
             )
         self.data = measurement.summarize(self.cases, self.decisions)
+        terms = measurement.first_mentions(self.cases, *self.writers)
+        if terms:
+            self.data["first_mentions"] = terms
         self.data.update(manifest=dict(self.manifest, command="compare", samples=self.samples),
                          evaluator={"calls": 4}, writer=measurement.paired_cost(self.cases, *self.writers))
         self.write("comparison", self.data)
@@ -59,6 +65,25 @@ class ReportTests(unittest.TestCase):
             argv += ["--" + option, str(self.files[option])]
         suite.run(suite.parser().parse_args(argv))
         return dest.read_text("utf8")
+
+    def test_supported_steps_are_rebuilt_from_both_orders(self):
+        self.prepare("worked", "work-Counter")
+        page = self.report("left", "right")
+        self.assertIn('aria-label="Worked steps"', page)
+        self.assertIn("Base gaps", page)
+        self.assertNotIn("First use", page)
+
+    def test_first_mentions_remain_separate_and_match_visible_text(self):
+        self.prepare("meaning", "meaning-Parcel", "SKU (stock keeping unit)")
+        page = self.report("left", "right")
+        self.assertIn('aria-label="First use"', page)
+        self.assertNotIn("Worked steps", page)
+        self.assertEqual(self.data["first_mentions"]["n"], 2)
+        self.assertEqual(self.data["first_mentions"]["right"]["together"], 1)
+        self.data["first_mentions"]["right"]["together"] = 2
+        self.write("comparison", self.data)
+        with self.assertRaisesRegex(ValueError, "First-mention counts"):
+            self.report("left", "right")
 
     def test_rejected_review_usage_is_visible_but_separate_from_writer_cost(self):
         self.data["evaluator"] = {"calls": 5, "total": {"sum": 500},

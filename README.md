@@ -25,9 +25,9 @@ Where the reader loses footing (first reading):
 
 ## Compare two systems
 
-[Foothold 1.2](https://github.com/kuzeyatay/foothold/releases/tag/v1.2.1) adds **382 synthetic questions** and **92 changed cases**. Can a reader apply the answer when one condition changes? Can the system give just a number when asked? The comparison checks both presentation orders and reports what each system missed, along with measured token use and latency when supplied.
+[Foothold 1.3](https://github.com/kuzeyatay/foothold/releases/tag/v1.3.0) has **502 synthetic questions** and **138 changed problems**. Can a reader work out where a number came from? Does a label explain which rule to use? Can the system give just the requested value on the same material? Compare replies in both presentation orders, inspect missed steps and check token use and latency when supplied.
 
-[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.2.1/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
+[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.3.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
 
 ```sh
 python foothold-suite.pyz list

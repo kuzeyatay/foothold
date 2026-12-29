@@ -127,7 +127,11 @@ def comparison(cases, left, right, repeats, ask):
             parsed["receipt"] = {k: row[k] for k in ("key", "model", "usage", "elapsed_ms", "tool_calls")}
             grades.setdefault(pos, []).append(parsed)
     decisions = {key: measurement.decision(*values) for key, values in grades.items()}
-    return measurement.summarize(cases, decisions)
+    result = measurement.summarize(cases, decisions)
+    terms = measurement.first_mentions(cases, left, right)
+    if terms:
+        result["first_mentions"] = terms
+    return result
 
 
 def reader_jobs(cases, replies, count, mode, shared):

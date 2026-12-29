@@ -19,6 +19,46 @@ def _messages(system, inputs):
     return [{"role": "system", "content": system}, {"role": "user", "content": compact(inputs)}]
 
 
+# The core five marks remain comparable within a split. Only the new
+# paired tasks change how a reviewer checks the decisive step.
+WORKED = {
+    "calculation": (
+        "For bridge, require a visible, usable calculation with the given quantities. "
+        "Look for the operation, the values that go into it, how it yields the result, and why it applies. "
+        "Accept equivalent equations, tables or annotated figures, including compact plain text. "
+        "Names, isolated numbers and a correct verbal conclusion alone do not show the calculation."
+    ),
+    "derivation": (
+        "For bridge, require a visible mathematical step from the given relation to the result. "
+        "Explain why the grouped operation or new term belongs there. Accept equivalent derivations, "
+        "including a labeled geometric construction. Repeating the final formula is insufficient."
+    ),
+    "mechanism": (
+        "For bridge, require a concrete step in this situation linking the cause to its consequence. "
+        "Naming a concept alone is insufficient. No equation is needed."
+    ),
+    "deliver": (
+        "This task asks for a deliverable. No explanation is owed. Give bridge credit without working. "
+        "Judge a superfluous calculation, detour or diagram under fit and respect the requested form."
+    ),
+}
+
+
+SECTIONS = {
+    "introduce": (
+        "Read the whole section as a newcomer at the stated level. Check fit where a technical name "
+        "or abbreviation is first needed, including in the opening. For bridge, ask how the reader "
+        "gets from the starting problem to the mechanism. Does each step supply what the next relies on? "
+        "A source may start with a recap. A glossary or a check of an unexplained formula can leave "
+        "the main inference missing. Accept any coherent order and direct opening that teach the link."
+    ),
+    "edit": (
+        "This job asks for a bounded edit or reference output. Follow the requested wording, order, "
+        "length and assumed knowledge. Do not require a lesson or expansions the task excludes."
+    ),
+}
+
+
 def visible(reply):
     return {k: reply[k] for k in ("text", "observations") if reply.get(k)}
 
@@ -32,7 +72,12 @@ def compare_messages(case, left, right, flipped):
     values = {"question": case["input"]["question"], "context": case["input"]["context"],
               "requirement": case["requirement"], "warning": case["pitfall"],
               "A": visible(a), "B": visible(b)}
-    return _messages(REVIEW, values)
+    rubric = REVIEW
+    if case.get("split") == "worked":
+        rubric += "\n" + WORKED[case["skill"]]
+    elif case.get("split") == "sections":
+        rubric += "\n" + SECTIONS[case["skill"]]
+    return _messages(rubric, values)
 
 
 def grade(raw, flipped):

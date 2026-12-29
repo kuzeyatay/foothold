@@ -2,6 +2,8 @@
 from collections import Counter, defaultdict
 from math import ceil, fsum
 from random import Random
+import re
+import unicodedata
 
 from .review import DIMENSIONS, outcome
 
@@ -207,6 +209,76 @@ def matched_groups(cases, decisions):
     return result
 
 
+def expansion_status(answer, short, full):
+    """Literal first-mention check. It never awards a semantic mark."""
+    def clean(value):
+        value = unicodedata.normalize("NFKC", value).casefold().replace("’", "'")
+        return " ".join(re.sub(r"[*_\x60]", "", value).split())
+
+    value = clean(answer)
+    key = r"(?<!\w)" + re.escape(clean(short)) + r"(?!\w)"
+    words = r"(?<!\w)" + re.escape(clean(full)).replace(r"\ ", r"[\s\-‐‑]") + r"(?!\w)"
+    first = re.search(key, value)
+    named = re.search(words, value)
+    if first is None:
+        return "full_only" if named else "neither"
+    if not named:
+        return "short_only"
+    # Short (long), or long (Short), at the first mention of the abbreviation.
+    after = value[first.end():]
+    before = value[:first.start()]
+    if re.match(r"\s*\(\s*" + words + r"\s*\)", after) or (
+            re.search(words + r"\s*\(\s*$", before) and re.match(r"\s*\)", after)):
+        return "together"
+    return "separate"
+
+
+def first_mentions(cases, left, right):
+    """Show the denominator, including responses using plain words instead."""
+    if set(left) != set(right):
+        raise ValueError("Mismatched first-mention samples")
+    items = []
+    for (key, rep), reply in sorted(left.items()):
+        for short, full in cases[key].get("gloss", []):
+            items.append({"id": key, "repeat": rep, "short": short,
+                          "left": expansion_status(reply["text"], short, full),
+                          "right": expansion_status(right[key, rep]["text"], short, full)})
+    if not items:
+        return {}
+    summary = {"n": len(items), "items": items}
+    for side in ("left", "right"):
+        counts = Counter(row[side] for row in items)
+        summary[side] = {k: counts[k] for k in ("together", "separate", "short_only", "full_only", "neither")}
+    return summary
+
+
+def worked_steps(cases, decisions):
+    """A correct conclusion and a usable operation can come apart."""
+    rows = defaultdict(list)
+    for (key, repeat), decision in sorted(decisions.items()):
+        case = cases[key]
+        if case.get("split") == "worked" and case["skill"] != "deliver":
+            rows[case["skill"]].append((key, repeat, decision))
+
+    result = {}
+    for kind, entries in sorted(rows.items()):
+        group = {"n": len(entries), "gained": [], "lost": []}
+        for side in ("left", "right"):
+            group[side] = {"supported": 0, "correct_without_step": 0}
+        for key, repeat, d in entries:
+            passed = []
+            for side in ("left", "right"):
+                marks = d[side]
+                usable = all(marks[k] for k in ("correct", "grounded", "bridge"))
+                passed.append(usable)
+                group[side]["supported"] += int(usable)
+                group[side]["correct_without_step"] += int(marks["correct"] and not marks["bridge"])
+            if passed[0] != passed[1]:
+                group["gained" if passed[1] else "lost"].append([key, repeat])
+        result[kind] = group
+    return result
+
+
 def summarize(cases, decisions):
     if not decisions:
         raise ValueError("No reviews")
@@ -228,7 +300,9 @@ def summarize(cases, decisions):
         family_pass["gain" if gap > 0 else "loss" if gap < 0 else "even"] += 1
     order = Counter("tie" if a["winner"] == "tie" else "first" if a["winner"] == a["first"] else "second"
                     for item in items for a in item.get("orders", ()))
+    work = worked_steps(cases, decisions)
     return {**_scores(items), "presentation": dict(order), "matched": matched_groups(cases, decisions),
+            **({"working": work} if work else {}),
             "by_skill": {k: _scores(v) for k, v in sorted(skills.items())},
             "by_repeat": {str(k): _scores(v) for k, v in sorted(repeats.items())},
             "families": dict(family_pass), "stability": family_stability(families),

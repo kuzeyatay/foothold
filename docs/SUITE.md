@@ -2,11 +2,11 @@
 
 Foothold’s application suite checks what someone could do after reading a reply. It also checks when to stop. A question about a number, a request for its derivation and a request for a diagram can all refer to the same paragraph.
 
-The suite ships with 382 synthetic questions. You can export just the questions, run any system on them, compare two sets of responses and see whether an independent reader can use a response in a different situation. The original score and the task review retain their own protocols.
+The suite ships with 502 synthetic questions. You can export just the questions, run any system on them, compare two sets of responses and see whether an independent reader can use a response in a different situation. The original score and the task review retain their own protocols.
 
 ## Start with eight questions
 
-Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.2.1) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
+Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.3.0) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
 
 ```sh
 python foothold-suite.pyz list
@@ -92,10 +92,13 @@ python foothold-suite.pyz compare left.jsonl mismatched.jsonl --smoke --model RE
 | Test | 104 | 64 | 36 | Check a frozen choice on separate topics and threads. |
 | Everyday | 24 | 8 | 4 | Check writing, decisions and ordinary conversation using the same facts for different purposes. |
 | Contrast | 118 | 74 | 8 | Diagnose choices, fixed rules, scope, practical tasks and figures. |
+| Worked | 56 | 28 | 20 | Pair calculations, derivations and causal reasoning with short deliverables. |
+| Meaning | 40 | 20 | 14 | Check units, abbreviations, names and what they let a reader conclude. |
+| Sections | 24 | 12 | 12 | Teach from an expert summary or make a narrowly specified edit. |
 
-The first three sets form the 240-question development and evaluation sequence. Two further sets are available with `--split everyday` and `--split contrast`. The latter combines 44 questions about whether a choice is open, 32 questions varying the goal on the same source, 24 requests in new settings and 18 about visual or numerical reasoning. Use it as a diagnostic set. Some of the themes occur elsewhere in the suite.
+The first three sets form the 240-question development and evaluation sequence. Two diagnostic sets use `--split everyday` and `--split contrast`. The latter combines 44 questions about whether a choice is open, 32 questions varying the goal on the same source, 24 requests in new settings and 18 about visual or numerical reasoning. Use it as a diagnostic set. Some of the themes occur elsewhere in the suite.
 
-Across the suite 92 cases have a changed problem. There are 23 pairs with identical changed questions and different rules. The other 46 are independent exercises. Each exercise has two locally checked values. The 16 fixed two-turn sequences in the test set use the same background for both systems. They measure the cost of those specific exchanges.
+Across the suite 138 cases have a changed problem. There are 23 pairs with identical changed questions and different rules. The other 92 are independent exercises. Each exercise has two locally checked values. The 16 fixed two-turn sequences in the test set use the same background for both systems. They measure the cost of those specific exchanges.
 
 With no filter the suite selects development. Replace `--smoke` with `--split validation` or `--split test` consistently across a run. Use `--family` or `--skill` to investigate a subset. The suite is public. After seeing the test cases or tuning on results, treat a rerun as a regression check and reserve fresh families for a new generalization claim.
 
@@ -111,13 +114,21 @@ The `matched` test asks whether the system adapts to one change. Within a family
 * **Bridge** checks the missing inference. Could the reader see why the operation is needed, how its parts work together or why another choice is possible? A correct lookup can pass with no explanation.
 * **Fit** checks reading burden, scope, local word meanings and useful visual evidence. The first-use terminology questions explicitly test a preference for short parenthetical meanings.
 
+Use `--split worked` to check 16 calculations, four derivations and eight qualitative mechanisms. Each has a companion request for a short deliverable on the same facts. In `working`, an explanation counts as supported when both readings pass correctness, grounding and the reasoning step. `correct_without_step` counts cases where correctness passes but reasoning fails. A table or a plain-text calculation can earn full credit. The report lists the gains and losses by task. Correctly returning a number alone on the companion request earns full reasoning credit.
+
+Use `--split meaning` for 20 pairs about what a passage means and what to take from it. Some labels are conventional. Other numbers are literal limits. Indeterminate short forms should stay indeterminate. The reviewer checks the effect on the example. `first_mentions` is a separate text diagnostic on eight unambiguous short forms per repetition of the complete set. It counts a short form adjacent to its full name in parentheses or the reverse, both present but apart, only the short form, only the expansion, or neither. A later parenthesis cannot fix a missing first one. The check reads the answer text, including quoted material and Markdown. It can miss paraphrases or count a literal match in a mistaken answer. It never contributes to the grade.
+
+Use `--split sections` to compare a first explanation with a targeted edit using the same material in each of 12 families. Some sources give a formula first and the reasons later. The reviewer checks whether a newcomer could follow each step without already knowing the conclusion. A separate task can require a verbatim line or a compact reference for experienced readers. The same first-mention diagnostic covers four short forms per repetition. The two sets have different denominators.
+
 **Probe** asks a separate reader to solve two parts of a changed problem using just the visible reply, the problem and any shared givens. Exact numeric values and case-insensitive text labels are scored locally. A missing premise can lead to a null response, counted separately from an incorrect value. `whole` counts both parts correct. `both` counts pairs of differing rules where both exercises were completely correct. Identical problems and evidence are sent once per repetition. That prevents independent lucky guesses on otherwise indistinguishable twins.
 
 The 23 pairs of twin problems also test whether the reader can distinguish two rules. Each flag counts pairs once per repetition. `same_complete_output` counts identical values on both problems when the reader filled both answers. `matches_other_rule` counts a failing answer that would have been entirely right under the other rule. The two can overlap. The empty condition can produce identical outputs by construction. Treat the flags as reasons to inspect a pair. They do not establish whether the writer, the reader or an ambiguous question caused a mistake.
 
-Run controls with matching filters and repeat counts. The empty control tests how far the reader can get on its own. The source control checks that the task can be answered from the material. Shared facts include common starting conditions for the twins and background for two everyday problems. For example, someone planning a new ferry trip needs the departure timetable, even if the original question only required one sailing. Keep the facts identical across all conditions. Use `--no-givens` on all conditions for the stricter check.
+Run controls with matching filters and repeat counts. The empty control tests how far the reader can get on its own. The source control checks that the task can be answered from the material. Shared facts include common starting conditions for the twins and background for some independent problems. For example, someone planning a new ferry trip needs the departure timetable, even if the original question only required one sailing. Keep the facts identical across all conditions. Use `--no-givens` on all conditions for the stricter check.
 
 ### Comparing releases
+
+Version 1.3.0 keeps the first 382 records byte for byte. The additional 120 questions, 60 families and 46 changed problems form three separate sets. Worked and Sections have specific review guidance. All previous writer inputs, reader problems and review instructions are unchanged. [How these checks work](https://github.com/kuzeyatay/foothold/blob/v1.3.0/docs/SUITE_CHECKS.md) describes the evidence and limitations.
 
 Version 1.2.1 keeps the writer questions, contexts, identifiers and answer keys from 1.2.0. It corrects the review notes for four everyday tasks and supplies shared facts for two changed problems. The [checks](https://github.com/kuzeyatay/foothold/blob/v1.2.1/docs/SUITE_CHECKS.md) explain the changes. Existing writer outputs can be reused for the same inputs. Rerun the evaluations with a fresh output path for each condition. Use the original package to reopen an older comparison. A report or checkpoint belongs to one pack.
 
