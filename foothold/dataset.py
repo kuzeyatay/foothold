@@ -69,7 +69,7 @@ def label(x):
     return isinstance(x, str) and bool(x.strip())
 
 
-def validate(items):
+def validate(items, splits=SPLITS):
     cases, family_splits = {}, {}
     turns = defaultdict(list)
     for c in items:
@@ -80,7 +80,7 @@ def validate(items):
         prompt = [text(visible["question"], "question"), text(visible["context"], "context", True)]
         if key in cases or key != "f-" + fingerprint(prompt)[:12]:
             raise ValueError(f"Duplicate or stale case ID {key}")
-        if split not in SPLITS or family_splits.setdefault(family, split) != split:
+        if split not in splits or family_splits.setdefault(family, split) != split:
             raise ValueError(f"Mixed or invalid split for {family}")
         for name in ("requirement", "pitfall", "skill"):
             text(c[name], name)

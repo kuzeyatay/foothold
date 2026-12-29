@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
-from foothold import __version__, dataset
+from foothold import __version__, dataset, library
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,10 +42,11 @@ class DistributionTests(unittest.TestCase):
         with zipfile.ZipFile(app) as package:
             self.assertIsNone(package.testzip())
             self.assertEqual(set(package.namelist()), {
-                "LICENSE", "NOTICE.md", "docs/SUITE.md", "__main__.py", "foothold/__init__.py",
+                "LICENSE", "NOTICE.md", "docs/SUITE.md", "docs/SOURCES.md", "__main__.py", "foothold/__init__.py",
                 "foothold/dataset.py", "foothold/measurement.py", "foothold/benchmark.jsonl",
                 "foothold/report.py", "foothold/review.py", "foothold/style.py",
                 "foothold/suite.py", "foothold/transport.py",
+                "foothold/library.py", "foothold/library.jsonl", "foothold/discovery.py", "foothold/discovery.jsonl",
             })
         self.assertIn(__version__, self.command(app, "--version"))
         self.assertIn(dataset.PACK, self.command(app, "list"))
@@ -70,3 +71,53 @@ class DistributionTests(unittest.TestCase):
                 lines = self.command(app, "export", "--split", split).split("\n")
                 self.assertEqual([json.loads(s) for s in lines if s],
                                  [dataset.export_task(r) for r in expected.values()])
+
+    def test_data_only_archive_matches_public_exports(self):
+        runner = self.work / "suite.pyz"
+        data = self.work / "inputs.zip"
+        self.command(ROOT / "scripts" / "package_suite.py", runner, "--sources", data)
+        with zipfile.ZipFile(data) as bundle:
+            self.assertEqual(len(bundle.namelist()), 9)
+            for split in library.SPLITS:
+                visible = bundle.read(split + "/questions.jsonl").decode("utf8")
+                self.assertEqual(visible, self.command(runner, "export", "--split", split).replace("\r\n", "\n"))
+                for line in visible.splitlines():
+                    self.assertEqual(set(json.loads(line)), {"id", "question", "context"})
+                for channel in library.CHANNELS:
+                    pages = bundle.read(f"{split}/{channel}.jsonl").decode("utf8")
+                    self.assertEqual(pages, self.command(runner, "catalog", "--split", split,
+                                                       "--channel", channel).replace("\r\n", "\n"))
+                    for line in pages.splitlines():
+                        self.assertEqual(set(json.loads(line)), {"id", "document", "title", "kind", "channel",
+                                                                 "page", "heading", "text", "tokens"})
+
+    def test_source_workflow_in_isolated_application(self):
+        app = self.work / "sources.pyz"
+        self.command(ROOT / "scripts" / "package_suite.py", app)
+        self.assertIn(library.PACK, self.command(app, "list"))
+        pages = [json.loads(x) for x in self.command(app, "catalog").splitlines()]
+        self.assertTrue(all(p["channel"] == "local" and "split" not in p for p in pages))
+        which = pages[0]["id"]
+        self.assertEqual(json.loads(self.command(app, "catalog", "--page", which)), pages[0])
+        self.command(app, "catalog", "--page", which, "--channel", "public", ok=False)
+        self.command(app, "catalog", "--query", " ", ok=False)
+        self.command(app, "catalog", "--page", "", ok=False)
+        for split in library.SPLITS:
+            with self.subTest(split=split):
+                exported = self.command(app, "export", "--split", split)
+                case_ids = [json.loads(line)["id"] for line in exported.splitlines()]
+                self.assertEqual(len(case_ids), 24)
+                traces = self.work / (split + ".jsonl")
+                self.command(app, "search", "--split", split, "--out", traces)
+                items = list(map(json.loads, traces.read_text("utf8").splitlines()))
+                self.assertEqual([row["id"] for row in items], case_ids)
+                report = json.loads(self.command(app, "assess", traces, "--split", split))
+                self.assertEqual(report["manifest"]["pack"], library.PACK)
+                self.assertEqual(report["all"]["required"], sum(report["all"]["links"].values()))
+                bad = next(s for s in library.SPLITS if s != split)
+                self.command(app, "assess", traces, "--split", bad, ok=False)
+                output = self.work / (split + "-answers.jsonl")
+                options = ("write", "--split", split, "--out", output)
+                self.command(app, *options, ok=False)
+                self.assertIn("Offline plan", self.command(app, *options, "--trace", traces))
+                self.assertFalse(output.exists())

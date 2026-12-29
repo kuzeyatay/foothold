@@ -1,19 +1,25 @@
 """Build a reproducible, dependency-free Python zip application for the suite."""
 import argparse
 import hashlib
+import sys
 from pathlib import Path
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("__init__.py", "benchmark.jsonl", "suite.py", "review.py", "transport.py",
-           "measurement.py", "dataset.py", "report.py", "style.py")
+           "measurement.py", "dataset.py", "report.py", "style.py",
+           "library.py", "library.jsonl", "discovery.py", "discovery.jsonl")
 
 
 def build(target):
     items = {f"foothold/{f}": (ROOT / "foothold" / f).read_bytes() for f in MODULES}
     items["__main__.py"] = b"from foothold.suite import main\nmain()\n"
-    for name in ("LICENSE", "NOTICE.md", "docs/SUITE.md"):
+    for name in ("LICENSE", "NOTICE.md", "docs/SUITE.md", "docs/SOURCES.md"):
         items[name] = (ROOT / name).read_bytes()
+    archive(target, items)
+
+
+def archive(target, items):
     with zipfile.ZipFile(target, "x") as app:
         for name, data in sorted(items.items()):
             info = zipfile.ZipInfo(name)
@@ -23,7 +29,32 @@ def build(target):
     print(hashlib.sha256(target.read_bytes()).hexdigest(), target.name)
 
 
+def source_inputs(program, target):
+    # Use the same validated exports as the CLI. Only the data needed
+    # by a writer goes into this archive. Keep the answer key separate.
+    sys.path.insert(0, str(program.resolve()))
+    try:
+        from foothold import dataset, library
+        from foothold.suite import jsonl
+        catalogue = library.catalogue()
+        cases = library.load(catalogue)
+        items = {}
+        for split in library.SPLITS:
+            tasks = dataset.select(cases, split)
+            items[split + "/questions.jsonl"] = jsonl(dataset.export_task(c) for c in tasks.values()).encode("utf8")
+            rows = library.partition(catalogue, split).values()
+            for channel in library.CHANNELS:
+                items[split + "/" + channel + ".jsonl"] = jsonl(p for p in rows if p["channel"] == channel).encode("utf8")
+        archive(target, items)
+    finally:
+        sys.path.pop(0)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("destination", type=Path)
-    build(p.parse_args().destination)
+    p.add_argument("--sources", type=Path, help="Also build a data-only archive of the three source splits")
+    args = p.parse_args()
+    build(args.destination)
+    if args.sources:
+        source_inputs(args.destination, args.sources)

@@ -27,7 +27,9 @@ def table(label, headings, rows):
 def read(path, command):
     result = dataset.decode(path.read_text("utf-8-sig"))
     m = result["manifest"]
-    if m["pack"] != dataset.PACK or m["command"] != command:
+    from . import library
+    expected = library.PACK if m.get("split") in library.SPLITS else dataset.PACK
+    if m["pack"] != expected or m["command"] != command:
         raise ValueError(f"Expected a {command} result for this question pack")
     return result, m
 
@@ -263,7 +265,108 @@ def paragraph(title, text):
     return f"<h3>{escape(title)}</h3><pre>{escape(text)}</pre>" if text else ""
 
 
-def detail(pos, c, r, answers, transfers):
+def source_report(args, cases, files, manifest, decisions):
+    """Recompute from primary traces, including any controls and budget overruns."""
+    from . import discovery, library
+    paths = [getattr(args, name + "_trace", None) for name in SIDES]
+    if not any(paths):
+        if "traces" in manifest:
+            return "<p>Reviewers saw each writer’s retrieved passages. Add both traces to inspect them.</p>", {}
+        return "", {}
+    if not all(paths) or manifest["split"] not in library.SPLITS:
+        raise ValueError("Source reporting needs both traces and a library comparison")
+    pages = library.partition(library.catalogue(), manifest["split"])
+    records = [discovery.load(p, cases, pages)[0] for p in paths]
+    if "traces" in manifest and dataset.digests(records) != manifest["traces"]:
+        raise ValueError("Source records differ from the comparison")
+    budget = getattr(args, "budget", library.DEFAULT_BUDGET)
+    reports = {}
+    details = {}
+    for side, rows in zip(SIDES, records):
+        if set(rows) != set(decisions):
+            raise ValueError("Traces must match all comparison slots")
+        result = discovery.score(cases, rows, pages, budget, files.get(side))
+        reports[side] = result["all"]
+        details[side] = {}
+        for row in result["items"]:
+            pos = row["id"], row["repeat"]
+            seen = [library.passage(pages[k]) for k in discovery.delivered(rows[pos])]
+            missing = []
+            for item in row["links"]:
+                if item["state"] == "in_budget":
+                    continue
+                status = {"absent": "Outside search results", "unread": "Found but never read",
+                          "over_budget": "Read after budget ran out"}[item["state"]]
+                missing.append(status + "\n" + "\n  or\n".join(
+                    library.passage(pages[k]) for k in item["alternatives"]))
+            details[side][pos] = (row, seen, missing)
+    out = ['<h2>Did the system find the right sources?</h2>',
+           f'<p>The first {fmt(budget)} passage tokens count toward coverage. Each required link is a '
+           'fact or step supported by one of the accepted originals. Search listings count for rank. '
+           'Only text the writer received counts as read. Repeated passages spend the budget again.</p>']
+    if "traces" not in manifest:
+        out.append('<p class="warn">The reviewers did not see these traces. The report checks them separately.</p>')
+    rows = []
+    for side, m in reports.items():
+        rows.append([NAMES[side], m["required"], m["hits_at_1"], m["hits_at_3"], m["hits_at_5"],
+                     m["read"], m["read_in_budget"], m["complete_in_budget"]["yes"], m["complete_in_budget"]["n"]])
+    out.append(table("Retrieval", ["System", "Links", "Top 1", "Top 3", "Top 5", "Read", "In budget",
+                                   "All in budget", "Tasks with links"], rows))
+    out.append(table("Where did evidence go missing?", ["System", "Missing from results",
+                      "Found but unread", "Delivered late", "Within budget"],
+                     [[NAMES[s], *[m["links"][k] for k in ("absent", "unread", "over_budget", "in_budget")]]
+                      for s, m in reports.items()]))
+    rows = []
+    for side, m in reports.items():
+        a = m["activation"]
+        rows.append([NAMES[side], a["initially_complete"]["yes"], a["gap_closed"]["n"], a["gap_closed"]["yes"],
+                     a["fanout_tasks"], a["fanout_calls"], a["untagged_actions"]])
+    out.append(table("Did a later search close the gap?", ["System", "Complete initially", "Started short",
+                      "Became complete", "Tasks with fan-out", "Fan-out calls", "Untagged actions"], rows))
+    out.append(table("First delivery within budget", ["System", "Automatic", "Direct tool", "Fan-out", "Unknown"],
+                     [[NAMES[s], *[m["first_delivery"][k] for k in ("auto", "direct", "fanout", "unknown")]]
+                      for s, m in reports.items()]))
+    out.append('<p>Each link counts once. Two channels from one fan-out count as one call. '
+               'Untagged actions can hide additional calls. Frequency alone earns no credit.</p>')
+    out.append(table("Passage cost", ["System", "Tokens", "Off target", "Repeated", "Over budget",
+                                      "Retrieval p50 (ms)", "Retrieval p95 (ms)"],
+                     [[NAMES[side], m["source_tokens"], m["off_target_tokens"], m["duplicate_tokens"],
+                       m["over_budget"], (m["latency_ms"] or {}).get("p50"), (m["latency_ms"] or {}).get("p95")]
+                      for side, m in reports.items()]))
+    out.append('<p>Source cost covers passage text only. Provider totals appear below. Blocked attempts '
+               'stay separate from actual searches. Exposure counts queries containing a test identifier.</p>')
+    out.append(table("Routing", ["System", "Scope fit", "Unnecessary lookups", "Extra public", "Missed public",
+                                 "Blocked", "Out of scope", "Exposed"],
+                     [[NAMES[side], m["scope_fit"]["yes"], m["unnecessary_lookup"], m["extra_public"],
+                       m["missing_public"], m["blocked"], m["boundary_violation"], m["exposed_queries"]]
+                      for side, m in reports.items()]))
+    if files:
+        rows = []
+        for s, m in reports.items():
+            a = m["attribution"]
+            rows.append([NAMES[s], a["document_links"], a["links_cited"], a["unread_citations"],
+                         a["invalid_pages"], a["spans_verified"], a["quoted_spans"],
+                         a["required_quote"]["yes"], a["required_quote"]["n"]])
+        out += ['<p>Document credit is broader than a precise page reference. A correct citation cannot '
+                'establish that the writer understood the step. Literal answers may omit citations.</p>',
+                table("Attribution", ["System", "Document links", "Page links", "Unread", "Invalid page",
+                                      "Exact spans", "Quoted spans", "Quote tasks passed", "Quote tasks"], rows)]
+    rows = []
+    for side in SIDES:
+        counts = [0, 0, 0, 0]
+        for pos, (row, _, _) in details[side].items():
+            if row["complete_in_budget"] is None:
+                continue
+            explained = all(decisions[pos][side][k] for k in ("correct", "grounded", "bridge"))
+            counts[2 * int(not row["complete_in_budget"]) + int(not explained)] += 1
+        rows.append([NAMES[side], *counts])
+    out.append('<h3>What happened after retrieval?</h3><p>Found means all evidence fit the budget. '
+               'Explained means the reply passed correctness, grounding and reasoning in both orders.</p>')
+    out.append(table("Evidence and explanation", ["System", "Both", "Found only", "Explained only", "Neither"], rows))
+    return "".join(out), details
+
+
+def detail(pos, c, r, answers, transfers, sources=None):
     key, rep = pos
     win = r["winner"]
     before, after = (all(r[s].values()) for s in SIDES)
@@ -289,6 +392,16 @@ def detail(pos, c, r, answers, transfers):
             out.append("<pre>" + escape(value["text"]) + "</pre>")
             out.append(paragraph("Visible figure details", value.get("observations")))
             out.append(f'<p><small>{fmt(measurement.counters(value)["total"])} tokens</small></p>')
+        if sources:
+            score, passages, missed_links = sources[s][pos]
+            out.append(f'<small>Required links in budget {fmt(score["read_in_budget"])} of {fmt(score["required"])}'
+                       f' · {fmt(score["source_tokens"])} passage tokens · {fmt(score["public_calls"])} public actions</small>')
+            if passages:
+                out.append('<details><summary>Read the retrieved passages</summary><pre>' +
+                           escape("\n\n".join(passages)) + '</pre></details>')
+            if missed_links:
+                out.append('<details><summary>Inspect missing evidence</summary><pre>' +
+                           escape("\n\n".join(missed_links)) + '</pre></details>')
         out.append("</div>")
     out += ['</div><div class="review">', paragraph("What mattered", c["requirement"])]
     for i, reason in enumerate(r["reasons"]):
@@ -361,6 +474,7 @@ def render(args, book):
             raise ValueError("Summary disagrees with individual reviews")
     scores = measurement.summarize(cases, items)
     files = attach([args.left, args.right], cases, m["samples"], m["repeats"])
+    sources, panels = source_report(args, cases, files, m, items)
     money = measurement.paired_cost(cases, *files.values()) if files else result["writer"]
     terms = measurement.first_mentions(cases, *files.values()) if files else result.get("first_mentions")
     if files and terms != result.get("first_mentions", {}):
@@ -401,7 +515,7 @@ def render(args, book):
                 table("Full passes", ["Skill", "Pairs", "Baseline", "Candidate"],
                       [[s, v["n"], v["left"]["all"], v["right"]["all"]]
                        for s, v in scores["by_skill"].items()]), "</div>",
-                working_table(scores),
+                working_table(scores), sources,
                 terminology_table(terms),
                 contrast_table(scores["matched"]), stability(scores["stability"]), applications,
                 agreement(cases, items, evidence), reading_length(items, files),
@@ -414,7 +528,7 @@ def render(args, book):
                      or pos in evidence.get("losses", set())),
                 all(r["right"].values()), r["winner"] != "left", pos)
 
-    out.extend(detail(pos, cases[pos[0]], items[pos], files, evidence) for pos in sorted(items, key=priority))
-    out.append(f'</main><footer>Pack {dataset.PACK}<br>Model reviews and reader trials estimate usability. '
+    out.extend(detail(pos, cases[pos[0]], items[pos], files, evidence, panels) for pos in sorted(items, key=priority))
+    out.append(f'</main><footer>Pack {m["pack"]}<br>Model reviews and reader trials estimate usability. '
                'They do not measure human learning.</footer></body></html>\n')
     return "".join(out)

@@ -25,13 +25,20 @@ Where the reader loses footing (first reading):
 
 ## Compare two systems
 
-[Foothold 1.3](https://github.com/kuzeyatay/foothold/releases/tag/v1.3.0) has **502 synthetic questions** and **138 changed problems**. Can a reader work out where a number came from? Does a label explain which rule to use? Can the system give just the requested value on the same material? Compare replies in both presentation orders, inspect missed steps and check token use and latency when supplied.
+[Foothold 1.4](https://github.com/kuzeyatay/foothold/releases/tag/v1.4.0) has **574 synthetic questions** and **171 changed problems**. Can a reader work out where a number came from? Does a label explain which rule to use? Can the system give just the requested value on the same material? Compare replies in both presentation orders, inspect missed steps and check token use and latency when supplied.
 
-[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.3.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
+[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.4.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
 
 ```sh
 python foothold-suite.pyz list
 python foothold-suite.pyz export --smoke --out questions.jsonl
+```
+
+The new [source collection](docs/SOURCES.md) asks whether the writer found the page that explains the answer. Search 100 invented pages across local and public channels. Trace the missing step to the search, the passage budget or the explanation. The 72 new requests have their own three splits. The 502 original requests are unchanged. [Download just the new questions and sources](https://github.com/kuzeyatay/foothold/releases/download/v1.4.0/foothold-sources.zip).
+
+```sh
+python foothold-suite.pyz search --split library-dev --out search.jsonl
+python foothold-suite.pyz assess search.jsonl --split library-dev --out findings.json
 ```
 
 [Run the suite on your answers](docs/SUITE.md) or use `python -m foothold.suite` from a checkout. The `report` command builds a private, offline HTML comparison with each lost pass, the two explanations and the reader's changed problem. These experiments are separate from the original study below.

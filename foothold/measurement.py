@@ -333,7 +333,10 @@ def transfer(cases, responses):
         counts.update(verdict)
         passed = verdict == ["correct", "correct"]
         whole += passed
-        by_family[case["family"], rep].append((key, reply, passed))
+        # A document family may have several *different* applications.
+        # Twin controls require an identical problem and different rules.
+        if "evidence" not in case:
+            by_family[case["family"], rep].append((key, reply, passed))
         items.append({"id": key, "repeat": rep, "response": reply, "outcome": verdict})
     pairs = [v for v in by_family.values() if len(v) == 2]
     return {"n": len(items), "values": {k: counts[k] for k in ("correct", "missing", "wrong")},

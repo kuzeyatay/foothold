@@ -67,7 +67,7 @@ def right_first(key, repeat):
     return bool((int(key[-1], 16) + repeat) % 2)
 
 
-def compare_messages(case, left, right, flipped):
+def compare_messages(case, left, right, flipped, readings=None):
     a, b = (right, left) if flipped else (left, right)
     values = {"question": case["input"]["question"], "context": case["input"]["context"],
               "requirement": case["requirement"], "warning": case["pitfall"],
@@ -77,6 +77,24 @@ def compare_messages(case, left, right, flipped):
         rubric += "\n" + WORKED[case["skill"]]
     elif case.get("split") == "sections":
         rubric += "\n" + SECTIONS[case["skill"]]
+    if "checked_sources" in case:
+        values["reference_only"] = case["checked_sources"]
+        rubric += ("\nThese sources are independent grading evidence. A writer had to find them. "
+                   "Check the answer against the original passages, the requested scope and the right page. "
+                   "Require the actual reason and relevant source for a source-based claim. A paraphrase is "
+                   "not an exact quote. Accept a clear marked inference. Respect literal output. "
+                   "Mark missing needed evidence under grounded. Never assume a tool was used.")
+    if readings is not None:
+        if "checked_sources" not in case or len(readings) != 2:
+            raise ValueError("Expected two library traces")
+        first, second = reversed(readings) if flipped else readings
+        values["A"]["available_pages"] = first
+        values["B"]["available_pages"] = second
+        rubric += ("\nEach available_pages list is the full text supplied to that writer by retrieval. "
+                   "Check extra claims against that side's pages, including supporting details beyond the key. "
+                   "A page can supply evidence without being quoted. A summary or a guess cannot establish an "
+                   "original quotation. Do not credit an unseen source just because it agrees with the key. "
+                   "Ignore the number and order of retrieved pages. Judge tangents under fit.")
     return _messages(rubric, values)
 
 
@@ -100,7 +118,7 @@ def grade(raw, flipped):
 def reader_messages(case, sample, mode="answer", shared=True):
     probe = case["probe"]
     if mode == "source":
-        evidence = {"text": text(case["input"]["context"], "source control")}
+        evidence = {"text": text(case.get("checked_sources", case["input"]["context"]), "source control")}
     elif mode == "empty":
         evidence = {}
     elif mode == "answer":

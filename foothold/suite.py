@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from . import dataset, measurement, review
+from . import dataset, discovery, library, measurement, review
 from .transport import Endpoint, Journal
 
 
@@ -24,6 +24,28 @@ def parser():
     report.add_argument("--probe-right", type=Path, help="Candidate probe results (JSON)")
     report.add_argument("--empty", type=Path, help="Empty control results (JSON)")
     report.add_argument("--source", type=Path, help="Source control results (JSON)")
+    report.add_argument("--left-trace", type=Path, help="Recheck the baseline's source trace (JSONL)")
+    report.add_argument("--right-trace", type=Path, help="Recheck the candidate's source trace (JSONL)")
+    report.add_argument("--budget", type=int, default=library.DEFAULT_BUDGET, help="Passage budget for both traces")
+    catalog = sub.add_parser("catalog", help="Browse the synthetic source collection offline")
+    catalog.add_argument("--split", choices=library.SPLITS, default="library-dev")
+    catalog.add_argument("--channel", choices=library.CHANNELS, default="local")
+    pick = catalog.add_mutually_exclusive_group()
+    pick.add_argument("--query", help="Rank matches in this channel with the offline BM25 reference")
+    pick.add_argument("--page", help="Open one page ID in this channel")
+    catalog.add_argument("--limit", type=int, default=8, help="Maximum matches for --query")
+    catalog.add_argument("--out", type=Path, help="New JSONL file")
+    for name, desc in (("search", "Run the local BM25 reference and export traces"),
+                       ("assess", "Score retrieval traces independently of writing")):
+        q = sub.add_parser(name, help=desc)
+        q.add_argument("--split", choices=library.SPLITS, default="library-dev")
+        q.add_argument("--family", action="append")
+        q.add_argument("--skill", action="append")
+        q.add_argument("--budget", type=int, default=library.DEFAULT_BUDGET)
+        q.add_argument("--out", type=Path)
+        if name == "assess":
+            q.add_argument("trace", type=Path)
+            q.add_argument("--answers", type=Path, help="Also check citations against pages actually delivered")
     commands = {
         "export": "Write the student-facing questions with opaque IDs (JSONL)",
         "mismatch": "Rotate replies within matched families to check a reviewer offline (JSONL)",
@@ -34,7 +56,7 @@ def parser():
     }
     for name, desc in commands.items():
         q = sub.add_parser(name, help=desc, description=desc)
-        q.add_argument("--split", choices=dataset.SPLITS, default="development")
+        q.add_argument("--split", choices=dataset.SPLITS + library.SPLITS, default="development")
         q.add_argument("--family", action="append", help="Keep this family, repeatable")
         q.add_argument("--skill", action="append", help="Keep this skill, repeatable")
         q.add_argument("--smoke", action="store_true", help="Eight development requests")
@@ -44,8 +66,12 @@ def parser():
         if name in {"cost", "compare"}:
             q.add_argument("left", type=Path, help="Baseline answers (JSONL)")
             q.add_argument("right", type=Path, help="Candidate answers (JSONL)")
+        if name == "compare":
+            q.add_argument("--left-trace", type=Path, help="Baseline evidence actually read, for the reviewer")
+            q.add_argument("--right-trace", type=Path, help="Candidate evidence actually read, for the reviewer")
         if name == "write":
             q.add_argument("--system", type=Path, help="Optional writer instructions")
+            q.add_argument("--trace", type=Path, help="Library only. Supply one trace per writer repetition")
         if name in {"write", "probe"}:
             q.add_argument("--repeats", type=int, default=1, help="Independent generations or control repetitions")
         if name == "probe":
@@ -115,14 +141,36 @@ def writer(jobs, ask):
     return rows
 
 
-def comparison(cases, left, right, repeats, ask):
+def reading_records(a, cases, repeats):
+    paths = [a.left_trace, a.right_trace]
+    if not any(paths):
+        return None, None
+    if not all(paths) or a.split not in library.SPLITS:
+        raise ValueError("Reading records require a library run and both trace files")
+    pages = library.partition(library.catalogue(), a.split)
+    records = [discovery.load(p, cases, pages)[0] for p in paths]
+    slots = review.expected_slots(cases, repeats)
+    if any(set(rows) != set(slots) for rows in records):
+        raise ValueError("Traces must cover every answer and repetition")
+    # Keep an ordered list of the actual pages available to each writer.
+    # The reviewers never see tool names, elapsed times or arm labels.
+    def observation(rows, pos):
+        keys = dict.fromkeys(discovery.delivered(rows[pos]))
+        return [library.passage(pages[k]) for k in keys]
+
+    return ({pos: [observation(rows, pos) for rows in records] for pos in slots},
+            dataset.digests(records))
+
+
+def comparison(cases, left, right, repeats, ask, readings=None):
     grades = {}
     slots = review.expected_slots(cases, repeats)
     for reverse in (False, True):
         for key, rep in slots:
             pos = key, rep
             flipped = review.right_first(key, rep) != reverse
-            messages = review.compare_messages(cases[key], left[pos], right[pos], flipped)
+            messages = review.compare_messages(cases[key], left[pos], right[pos], flipped,
+                                               readings[pos] if readings else None)
             parsed, row = ask([key, rep, reverse], messages, lambda s: review.grade(s, flipped))
             parsed["receipt"] = {k: row[k] for k in ("key", "model", "usage", "elapsed_ms", "tool_calls")}
             grades.setdefault(pos, []).append(parsed)
@@ -158,11 +206,61 @@ def transfer(cases, jobs, ask):
     return measurement.transfer(cases, replies)
 
 
+def sources(a):
+    pages = library.catalogue()
+    if a.command == "catalog":
+        pages = library.partition(pages, a.split)
+        if a.query is not None:
+            dataset.text(a.query, "catalogue query")
+            keys = library.Index(pages, a.channel).find(a.query, a.limit)
+        elif a.page is not None:
+            if a.page not in pages or pages[a.page]["channel"] != a.channel:
+                raise ValueError("Unknown page in this channel")
+            keys = [a.page]
+        else:
+            keys = [k for k, p in pages.items() if p["channel"] == a.channel]
+        save(a.out, jsonl(pages[k] for k in keys))
+        return
+    if a.budget < 1:
+        raise ValueError("Use a positive budget")
+    cases = dataset.select(library.load(pages), a.split, a.family, a.skill)
+    pages = library.partition(pages, a.split)
+    if a.command == "search":
+        tasks = (dataset.export_task(c) for c in cases.values())
+        save(a.out, jsonl(library.reference(tasks, pages, a.budget)))
+        return
+    records, _ = discovery.load(a.trace, cases, pages)
+    answers = dataset.read_answers(a.answers, cases) if a.answers else None
+    result = discovery.score(cases, records, pages, a.budget, answers)
+    result["manifest"] = {"version": __version__, "command": a.command, "pack": library.PACK,
+                          "split": a.split, "ids": sorted(cases),
+                          "samples": dataset.digests([records] + ([answers] if answers else []))}
+    save(a.out, json.dumps(result, indent=2, allow_nan=False) + "\n")
+
+
+def source_jobs(cases, trace, instructions):
+    if not trace:
+        raise ValueError("Library writers require --trace from search or an external system")
+    pages = library.catalogue()
+    pages = library.partition(pages, next(iter(cases.values()))["split"])
+    rows, repeats = discovery.load(trace, cases, pages)
+    jobs = []
+    for k, rep in review.expected_slots(cases, repeats):
+        row = rows[k, rep]
+        visible = [pages[i] for i in discovery.delivered(row)]
+        messages = library.writer_messages(dataset.export_task(cases[k]), instructions, visible)
+        jobs.append((k, rep, messages))
+    return jobs, repeats, dataset.digests([rows])[0]
+
+
 def run(a):
-    book = dataset.load()
+    if a.command in ("catalog", "search", "assess"):
+        return sources(a)
+    use_sources = getattr(a, "split", "") in library.SPLITS
+    book = library.load(library.catalogue()) if use_sources else dataset.load()
     if a.command == "report":
         from .report import render
-        save(a.out, render(a, book))
+        save(a.out, render(a, {**book, **library.load(library.catalogue())}))
         return
     if a.command == "list":
         print("Foothold", __version__, "pack", dataset.PACK)
@@ -170,9 +268,16 @@ def run(a):
             selection = dataset.select(book, split)
             print(split, dataset.compact(dataset.inventory(selection)))
             print("  Families:", ", ".join(sorted({c["family"] for c in selection.values()})))
+        pages = library.catalogue()
+        shelf = library.load(pages)
+        print(f"Source collection {library.PACK} · {len(pages)} pages")
+        for split in library.SPLITS:
+            print(split, dataset.compact(dataset.inventory(dataset.select(shelf, split))))
         return
 
     cases = dataset.select(book, a.split, a.family, a.skill, a.smoke)
+    if use_sources and a.command == "mismatch":
+        raise ValueError("Mismatch is for the core task pairs")
     if a.command == "mismatch":
         if not a.out:
             raise ValueError("Use a new --out path for the mismatched control")
@@ -182,10 +287,15 @@ def run(a):
         save(a.out, jsonl(dataset.export_task(c) for c in cases.values()))
         return
 
-    manifest = {"version": __version__, "pack": dataset.PACK, "command": a.command, "split": a.split,
+    manifest = {"version": __version__, "pack": library.PACK if use_sources else dataset.PACK,
+                "command": a.command, "split": a.split,
                 "ids": sorted(cases)}
     if a.command in {"compare", "cost"}:
         left, right, repeats = paired(a, cases)
+        if a.command == "compare":
+            readings, digests = reading_records(a, cases, repeats)
+            if readings is not None:
+                manifest["traces"] = digests
         costs = measurement.paired_cost(cases, left, right)
         inputs = [left, right]
         maximum = 2 * len(left)
@@ -196,7 +306,14 @@ def run(a):
     elif a.command == "write":
         instructions = a.system.read_text("utf-8-sig") if a.system else ""
         repeats = a.repeats
-        jobs = writer_jobs(cases, repeats, instructions)
+        if use_sources:
+            if repeats != 1:
+                raise ValueError("Repetitions for library runs come from --trace")
+            jobs, repeats, manifest["trace"] = source_jobs(cases, a.trace, instructions)
+        else:
+            if a.trace:
+                raise ValueError("--trace requires a library split")
+            jobs = writer_jobs(cases, repeats, instructions)
         maximum = len(jobs)
         manifest["system_digest"] = dataset.fingerprint(instructions)
         inputs = []
@@ -237,7 +354,7 @@ def run(a):
         print("Writer usage", dataset.compact(counts))
     else:
         if a.command == "compare":
-            result = comparison(cases, left, right, repeats, ask)
+            result = comparison(cases, left, right, repeats, ask, readings)
             result["writer"] = costs
         else:
             result = transfer(cases, jobs, ask)

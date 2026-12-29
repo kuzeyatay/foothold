@@ -2,11 +2,11 @@
 
 Foothold’s application suite checks what someone could do after reading a reply. It also checks when to stop. A question about a number, a request for its derivation and a request for a diagram can all refer to the same paragraph.
 
-The suite ships with 502 synthetic questions. You can export just the questions, run any system on them, compare two sets of responses and see whether an independent reader can use a response in a different situation. The original score and the task review retain their own protocols.
+The suite ships with 502 core questions and 72 more in the [source collection](SOURCES.md). All are synthetic. You can export just the questions, run any system on them, compare two sets of responses and see whether an independent reader can use a response in a different situation. The original score and the task review retain their own protocols.
 
 ## Start with eight questions
 
-Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.3.0) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
+Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.4.0) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
 
 ```sh
 python foothold-suite.pyz list
@@ -127,6 +127,8 @@ The 23 pairs of twin problems also test whether the reader can distinguish two r
 Run controls with matching filters and repeat counts. The empty control tests how far the reader can get on its own. The source control checks that the task can be answered from the material. Shared facts include common starting conditions for the twins and background for some independent problems. For example, someone planning a new ferry trip needs the departure timetable, even if the original question only required one sailing. Keep the facts identical across all conditions. Use `--no-givens` on all conditions for the stricter check.
 
 ### Comparing releases
+
+Version 1.4.0 adds a separate [collection of 100 pages](SOURCES.md) with 72 search tasks and 33 changed problems. All 502 earlier records are byte-identical. Its `library-dev`, `library-validation` and `library-test` splits use separate documents and families.
 
 Version 1.3.0 keeps the first 382 records byte for byte. The additional 120 questions, 60 families and 46 changed problems form three separate sets. Worked and Sections have specific review guidance. All previous writer inputs, reader problems and review instructions are unchanged. [How these checks work](https://github.com/kuzeyatay/foothold/blob/v1.3.0/docs/SUITE_CHECKS.md) describes the evidence and limitations.
 
