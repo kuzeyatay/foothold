@@ -333,9 +333,9 @@ def transfer(cases, responses):
         counts.update(verdict)
         passed = verdict == ["correct", "correct"]
         whole += passed
-        # A document family may have several *different* applications.
-        # Twin controls require an identical problem and different rules.
-        if "evidence" not in case:
+        # A source or graph family changes the task while keeping the
+        # material fixed. Only rule twins ask the identical application.
+        if "evidence" not in case and "chart" not in case:
             by_family[case["family"], rep].append((key, reply, passed))
         items.append({"id": key, "repeat": rep, "response": reply, "outcome": verdict})
     pairs = [v for v in by_family.values() if len(v) == 2]

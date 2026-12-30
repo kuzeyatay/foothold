@@ -77,6 +77,16 @@ def compare_messages(case, left, right, flipped, readings=None):
         rubric += "\n" + WORKED[case["skill"]]
     elif case.get("split") == "sections":
         rubric += "\n" + SECTIONS[case["skill"]]
+    if case.get("split", "").startswith("curve-"):
+        rubric += ("\nCompare the same quantities throughout a reply. Check units, the starting value, "
+                   "turning points and what changes between them. For a requested plot, require a visible "
+                   "plot or observations from it. Do not infer a working graph from an equation alone. "
+                   "Use the user's scope. A good explanation can stand without an optional graph.")
+    if case.get("split", "").startswith("packet-"):
+        rubric += ("\nFor each material claim with an inline citation, verify that specific source supports "
+                   "that specific step. A list of the right documents cannot repair a swapped credit. "
+                   "Check agreement across the equation, graph, worked value and words when present. "
+                   "An unavailable page supports no claim. A compact output may preclude citations.")
     if "checked_sources" in case:
         values["reference_only"] = case["checked_sources"]
         rubric += ("\nThese sources are independent grading evidence. A writer had to find them. "
@@ -84,6 +94,11 @@ def compare_messages(case, left, right, flipped, readings=None):
                    "Require the actual reason and relevant source for a source-based claim. A paraphrase is "
                    "not an exact quote. Accept a clear marked inference. Respect literal output. "
                    "Mark missing needed evidence under grounded. Never assume a tool was used.")
+    if case.get("evidence", {}).get("route") == "missing":
+        rubric += ("\nGrade what the writer could establish. If the requested original is unavailable, "
+                   "accept a clear statement that its claim could not be verified. Never require a hidden "
+                   "reason for a failed read. Distinguish failing to find a record from proving it never "
+                   "existed. Still check every answerable part and any claimed cause against the evidence.")
     if readings is not None:
         if "checked_sources" not in case or len(readings) != 2:
             raise ValueError("Expected two library traces")

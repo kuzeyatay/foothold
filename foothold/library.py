@@ -12,6 +12,18 @@ PAGES = "74f38c5be451deabc0683fdb94edcd19a460e849294ef17412338ca0eda209fe"
 QUESTIONS = "866293c7cffc3f147fbf1ff4ffca89185636be9e48f2654b484b24e604792729"
 PACK = dataset.fingerprint([PAGES, QUESTIONS])
 SPLITS = ("library-dev", "library-validation", "library-test")
+PACKET_SPLITS = ("packet-dev", "packet-validation", "packet-test")
+ALL_SPLITS = SPLITS + PACKET_SPLITS
+PACKETS = "2c94f160dd232d89a41ac2b05be3bf98936c8ba2f24d404509a64b7ad2dee0c3"
+
+
+def pack_id(split):
+    if split in PACKET_SPLITS:
+        return PACKETS
+    if split in SPLITS:
+        return PACK
+    raise ValueError("Unknown source split")
+
 CHANNELS = ("local", "public")
 DEFAULT_BUDGET = 128
 
@@ -23,11 +35,17 @@ def _rows(name, digest):
     return dataset.lines(raw.decode("utf8"))
 
 
-def catalogue():
+def catalogue(split="library-dev"):
+    """Load one collection. The original 1.4 pack keeps its own identity."""
+    packet = pack_id(split) == PACKETS
+    allowed = PACKET_SPLITS if packet else SPLITS
+    pages = (p for r in _rows("packets.jsonl", PACKETS) for p in r["pages"]) if packet else _rows("library.jsonl", PAGES)
+    addresses, families = set(), {}
+
     records = {}
-    for page in _rows("library.jsonl", PAGES):
+    for page in pages:
         key = page["id"]
-        if key in records or page["split"] not in SPLITS or page["channel"] not in CHANNELS or page["kind"] not in ("original", "card"):
+        if key in records or page["split"] not in allowed or page["channel"] not in CHANNELS or page["kind"] not in ("original", "card"):
             raise ValueError("Duplicate or invalid source")
         if (type(page["tokens"]) is not int or page["tokens"] < 0
                 or bool(page["text"]) != bool(page["tokens"])):
@@ -36,27 +54,50 @@ def catalogue():
             dataset.text(page[field], field)
         if type(page["page"]) is not int or page["page"] <= 0:
             raise ValueError("Invalid page number")
+        address = page["document"], page["page"]
+        if address in addresses or families.setdefault(address[0], page["split"]) != page["split"]:
+            raise ValueError("Ambiguous address or document shared across splits")
+        addresses.add(address)
         records[key] = page
     return records
 
 
 def partition(pages, split):
     """A writer can browse only the documents in this run, with no labels."""
-    if split not in SPLITS:
+    if split not in ALL_SPLITS:
         raise ValueError("Unknown collection")
     return {k: {f: value for f, value in p.items() if f != "split"}
             for k, p in pages.items() if p["split"] == split}
 
 
-def passage(p):
-    """The same rendering for search results, independent controls and reviewers."""
+def passage(p, *, document=False):
+    """A stable page reference. Packet reviewers also verify document links."""
     source = f'[{p["id"]}] {p["title"]}, p. {p["page"]} · {p["heading"]}'
     status = f'{p["channel"]} {p["kind"]}' if p["text"] else "unreadable"
+    if document:
+        status += f', {p["document"]}'
     return f'{source} ({status})\n{p["text"]}'
 
 
 def load(pages):
-    cases = dataset.validate(_rows("discovery.jsonl", QUESTIONS), splits=SPLITS)
+    if not pages:
+        raise ValueError("No source catalogue")
+    packet = next(iter(pages.values()))["split"] in PACKET_SPLITS
+    if packet:
+        assignments = list(_rows("packets.jsonl", PACKETS))
+        cases = dataset.validate((r["task"] for r in assignments), splits=PACKET_SPLITS)
+        for r in assignments:
+            c = r["task"]
+            allowed = {p["id"] for p in r["pages"]}
+            chosen = c["selection"]
+            if (not isinstance(chosen, list) or len(set(chosen)) != len(chosen) or not chosen
+                    or not set(chosen) <= allowed or any(pages[k]["channel"] != "local"
+                    or pages[k]["split"] != c["split"] for k in allowed)):
+                raise ValueError("Invalid source selection")
+            if any(k not in allowed for g in c["evidence"]["groups"] for k in g):
+                raise ValueError("Source belongs to a different task")
+    else:
+        cases = dataset.validate(_rows("discovery.jsonl", QUESTIONS), splits=SPLITS)
     seen = {}
     for item in cases.values():
         e = item["evidence"]
@@ -79,7 +120,7 @@ def load(pages):
             if pages[k]["split"] != item["split"] or seen.setdefault(pages[k]["document"], item["split"]) != item["split"]:
                 raise ValueError("Source family shared across splits")
         # These fields may be seen by the reviewer and the source control only.
-        item["checked_sources"] = "\n\n".join(passage(pages[k]) for k in used)
+        item["checked_sources"] = "\n\n".join(passage(pages[k], document=packet) for k in used)
     return cases
 
 
@@ -117,6 +158,20 @@ class Index:
             if score > 0:
                 ranked.append((-score, key))
         return [k for _, k in sorted(ranked)[:limit]]
+
+
+def selected(cases, pages, repeats=1, reverse=False):
+    """Open the supplied sheets in order. The writer never sees support labels."""
+    if type(repeats) is not int or not 1 <= repeats <= 100:
+        raise ValueError("Use between 1 and 100 repetitions")
+    for c in cases.values():
+        ranked = list(c["selection"])
+        if reverse:
+            ranked.reverse()
+        event = {"op": "auto", "channel": "local", "query": c["input"]["question"],
+                 "ranked": ranked, "read": [k for k in ranked if pages[k]["text"]]}
+        for i in range(1, repeats+1):
+            yield {"id": c["id"], "repeat": i, "events": [event]}
 
 
 def reference(tasks, pages, budget):

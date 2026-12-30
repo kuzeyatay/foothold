@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 import unicodedata
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import dataset, library, measurement, review
 
@@ -82,20 +82,57 @@ NUMBER = re.compile(PAGES + "|" + SINGLE, re.I)
 EXTENT = re.compile(r"(\d+)(?:\s*[-–—]\s*(\d+))?")
 
 
+def destination(target):
+    """Recognize the addressed file or encoded note, not a tracking parameter."""
+    try:
+        url = urlsplit(target)
+        if url.scheme not in ("", "https", "http"):
+            return None, ""
+        path = unquote(url.path)
+        notes = parse_qs(url.query, keep_blank_values=True).get("note", [])
+    except ValueError:
+        return None, ""
+    # A pasted invisible prefix makes a local route relative. A matching
+    # document ID in the query alone cannot establish a working link.
+    if unquote(target).startswith(("\u200b", "\u2060", "\ufeff")):
+        return None, ""
+    if notes:
+        if len(notes) != 1 or DOCUMENT.search(path):
+            return None, ""
+        path = notes[0]
+    name = path.rsplit("/", 1)[-1]
+    doc = re.sub(r"\.(?:md|pdf)$", "", name, flags=re.I)
+    if not DOCUMENT.fullmatch(doc) or DOCUMENT.findall(unquote(target)) != [doc]:
+        return None, ""
+    # A PDF filename and a PDF reader route both open the named document.
+    pdf = not notes and (name.lower().endswith(".pdf") or path.endswith("/pdf/" + doc))
+    fragment = unquote(url.fragment)
+    if re.match(r"page=", fragment, re.I):
+        if not pdf or not re.fullmatch(r"page=\d{1,5}", fragment, re.I):
+            return doc, None
+        return doc, fragment[5:]
+    return doc, ""
+
+
 def references(answer, pages):
     """Resolve exact passage locators, keeping a document-only link distinct."""
-    explicit = set(CITATION.findall(answer))
+    # A display label cannot silently override an incompatible URL.
+    explicit = set(CITATION.findall(MARKDOWN.sub(" ", answer)))
     documents = set()
     invalid = set()
     for match in MARKDOWN.finditer(answer):
         label, bracketed, href = match.groups()
-        target = unquote(bracketed or href)
-        locators = DOCUMENT.findall(target)
-        if len(locators) != 1:
+        doc, anchor = destination(bracketed or href)
+        named = set(CITATION.findall(label))
+        if not doc:
+            if named:
+                invalid.add((match.start(), "unresolved"))
             continue
-        doc = locators[0]
         documents.add(doc)
         index = {p["page"]: k for k, p in pages.items() if p["document"] == doc}
+        if anchor is None or named - set(index.values()):
+            invalid.add((doc, match.start(), "inconsistent"))
+            continue
         # A number in unrelated prose, the figure number and the page are
         # different claims. Read only the label and immediate credit.
         credit = re.match(r"[ \t]*(?:\([^()\n]{0,90}\)|,[ \t]*(?:" + NUMBER.pattern + "))",
@@ -109,17 +146,56 @@ def references(answer, pages):
                 prefix = prefix.rsplit("(", 1)[-1].strip()
             if re.fullmatch(r"[\s*_]*(?:" + NUMBER.pattern + r")[^()\[\].!?\n]{0,80}", prefix, re.I):
                 area = prefix
-        for n in (extent for numbers in NUMBER.finditer(area) for extent in EXTENT.finditer(numbers[0])):
+        # The page carried by a PDF link must agree with the displayed
+        # credit. A page-looking fragment on a different file is not enough.
+        located = set()
+        extents = [e for n in NUMBER.finditer(area) for e in EXTENT.finditer(n[0])]
+        if anchor:
+            address = int(anchor)
+            if address not in index or (extents and not any(
+                    int(n[1]) <= address <= int(n[2] or n[1]) for n in extents)):
+                invalid.add((doc, address, address))
+                continue
+            located.add(index[address])
+        for n in extents:
             start, end = int(n[1]), int(n[2] or n[1])
             if end < start or end - start >= len(index):
                 invalid.add((doc, start, end))
                 continue
             for i in range(start, end + 1):
                 if i in index:
-                    explicit.add(index[i])
+                    located.add(index[i])
                 else:
                     invalid.add((doc, i, i))
+        if named and located and named != located:
+            invalid.add((doc, match.start(), "conflicting pages"))
+            continue
+        explicit.update(located or named)
     return explicit, documents, len(invalid)
+
+
+def bound_quotations(answer, read, pages):
+    """Audit only immediate inline credits. Never guess from a bibliography."""
+    bound = missed = 0
+    for span in QUOTATION.finditer(answer):
+        value = _exact(span[1] or span[2])
+        if len(value.split()) < 3:
+            continue
+        tail = answer[span.end():span.end()+1600].lstrip(" \t*.,")
+        # A single unambiguous credit. Lists and ranges may have different
+        # roles, so leave those for the reviewer.
+        link = MARKDOWN.match(tail) or re.match(r"\[p-[a-f0-9]{12}\]", tail)
+        if not link or re.match(r"[\s,;]*\[", tail[link.end():]):
+            continue
+        cited, docs, invalid = references(link[0], pages)
+        if not cited and len(docs) == 1 and not invalid:
+            cited = {k for k, p in pages.items() if p["document"] in docs}
+        if len(cited) != 1 and not invalid:
+            continue
+        bound += 1
+        if invalid or not any(value in _exact(pages[k]["text"]) for k in read & cited):
+            missed += 1
+    return bound, missed
 
 
 def attribution(groups, visible, pages, answer, quote):
@@ -164,13 +240,48 @@ def attribution(groups, visible, pages, answer, quote):
     full = any(_exact(sent).rstrip(".!?") in span and span in _exact(pages[k]["text"]) and not invalid
                for k in needed for sent in re.split(r"(?<=[.!?])\s+", pages[k]["text"])
                for span in supported if len(sent.split()) >= 3)
-    return {"citations": len(cited) + invalid, "unread_citations": len(cited - read) + invalid,
+    bound, mismatches = bound_quotations(answer, read, pages)
+    return {"bound_quotes": bound, "misattributed_quotes": mismatches,
+            "citations": len(cited) + invalid, "unread_citations": len(cited - read) + invalid,
             "documents_cited": len(cited_docs), "unread_documents": len(cited_docs - available),
             "invalid_pages": invalid, "document_links": doc_hits,
             "originals_cited": sum(pages[k]["kind"] == "original" for k in backed),
             "links_cited": hits, "all_links_cited": hits == len(groups) if groups else None,
             "quoted_spans": len(spans), "spans_verified": len(supported),
-            "required_quote": full and len(spans) == len(supported) if quote else None}
+            "required_quote": full and len(spans) == len(supported) and not mismatches if quote else None}
+
+
+def follow_through(events, groups, selection):
+    """Count added evidence at delivery time, independently of the budget.
+
+    Returned metadata or an unread result contributes nothing. Follow-up
+    here means another search within the *same* answer, never a later reply.
+    """
+    seen, covered = set(), set()
+    prefix = True
+    extra = repeated = gains = productive = 0
+    for event in events:
+        prefix = prefix and event["op"] == "auto"
+        before = len(covered)
+        for key in event["read"]:
+            if not prefix:
+                extra += 1
+                repeated += key in seen
+            seen.add(key)
+            covered.update(i for i, group in enumerate(groups) if key in group)
+        if not prefix and len(covered) > before:
+            productive += 1
+            gains += len(covered) - before
+    result = {"additional_reads": extra, "repeated_reads": repeated,
+              "links_added": gains, "events_adding_support": productive}
+    if selection is not None:
+        chosen = set(selection)
+        result.update({"selected_read": len(chosen & seen), "outside_selection": len(seen - chosen),
+                       "selection_sufficient": all(chosen.intersection(g) for g in groups) if groups else None,
+                       "selection_gaps": sum(not chosen.intersection(g) for g in groups),
+                       "selection_gaps_filled": sum(not chosen.intersection(g) and i in covered
+                                                    for i, g in enumerate(groups))})
+    return result
 
 
 def assess(row, c, pages, budget, answer=None):
@@ -258,6 +369,7 @@ def assess(row, c, pages, budget, answer=None):
         "exposed_queries": len(leaked), "boundary_violation": off_limits, "scope_fit": correct_route,
         "elapsed_ms": row.get("elapsed_ms"),
     }
+    outcome.update(follow_through(events, groups, c.get("selection")))
     if answer is not None:
         outcome.update(attribution(groups, visible, pages, answer, e["quote"]))
     return outcome
@@ -278,6 +390,12 @@ def summary(items):
     result = {"n": len(items), **{k: total(k) for k in sums},
               "complete_in_budget": check("complete_in_budget"), "scope_fit": check("scope_fit"),
               "latency_ms": measurement.distribution([r["elapsed_ms"] for r in items])}
+    result["added_evidence"] = {k: total(k) for k in (
+        "additional_reads", "repeated_reads", "links_added", "events_adding_support")}
+    if items and "selection_gaps" in items[0]:
+        result["selection"] = {k: total(k) for k in (
+            "selected_read", "outside_selection", "selection_gaps", "selection_gaps_filled")}
+        result["selection"]["sufficient"] = check("selection_sufficient")
     result["first_delivery"] = {k: sum(row["first_delivery"][k] for row in items)
                                 for k in ("auto", "direct", "fanout", "unknown")}
     result["activation"] = {
@@ -294,7 +412,7 @@ def summary(items):
     if items and "links_cited" in items[0]:
         result["attribution"] = {k: total(k) for k in (
             "citations", "unread_citations", "documents_cited", "unread_documents", "invalid_pages",
-            "document_links", "originals_cited", "links_cited", "quoted_spans", "spans_verified")}
+            "document_links", "originals_cited", "links_cited", "quoted_spans", "spans_verified", "bound_quotes", "misattributed_quotes")}
         result["attribution"].update(all_links_cited=check("all_links_cited"), required_quote=check("required_quote"))
     return result
 

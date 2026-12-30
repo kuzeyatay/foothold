@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from . import dataset, discovery, library, measurement, review
+from . import curves, dataset, discovery, library, measurement, review
 from .transport import Endpoint, Journal
 
 
@@ -27,8 +27,21 @@ def parser():
     report.add_argument("--left-trace", type=Path, help="Recheck the baseline's source trace (JSONL)")
     report.add_argument("--right-trace", type=Path, help="Recheck the candidate's source trace (JSONL)")
     report.add_argument("--budget", type=int, default=library.DEFAULT_BUDGET, help="Passage budget for both traces")
+    report.add_argument("--left-plots", type=Path, help="Check plotted series from the baseline answers")
+    report.add_argument("--right-plots", type=Path, help="Check plotted series from the candidate answers")
+    for name, desc in (("grid", "Export sample positions for finished answers"),
+                       ("check-plots", "Verify independent observations of plotted series offline")):
+        q = sub.add_parser(name, help=desc)
+        q.add_argument("answers", type=Path)
+        if name == "check-plots":
+            q.add_argument("plots", type=Path, help="One observation per reply, including chart-free replies")
+        q.add_argument("--split", choices=curves.SPLITS, default="curve-dev")
+        q.add_argument("--family", action="append")
+        q.add_argument("--skill", action="append")
+        q.add_argument("--out", type=Path, help="New output path")
+        q.set_defaults(smoke=False)
     catalog = sub.add_parser("catalog", help="Browse the synthetic source collection offline")
-    catalog.add_argument("--split", choices=library.SPLITS, default="library-dev")
+    catalog.add_argument("--split", choices=library.ALL_SPLITS, default="library-dev")
     catalog.add_argument("--channel", choices=library.CHANNELS, default="local")
     pick = catalog.add_mutually_exclusive_group()
     pick.add_argument("--query", help="Rank matches in this channel with the offline BM25 reference")
@@ -36,12 +49,19 @@ def parser():
     catalog.add_argument("--limit", type=int, default=8, help="Maximum matches for --query")
     catalog.add_argument("--out", type=Path, help="New JSONL file")
     for name, desc in (("search", "Run the local BM25 reference and export traces"),
+                       ("select", "Open the given packet in order and export traces"),
                        ("assess", "Score retrieval traces independently of writing")):
         q = sub.add_parser(name, help=desc)
-        q.add_argument("--split", choices=library.SPLITS, default="library-dev")
+        if name == "select":
+            q.add_argument("--split", choices=library.PACKET_SPLITS, default="packet-dev")
+            q.add_argument("--reverse", action="store_true", help="Open the same pages in reverse order")
+            q.add_argument("--repeats", type=int, default=1)
+        else:
+            q.add_argument("--split", choices=library.ALL_SPLITS, default="library-dev")
         q.add_argument("--family", action="append")
         q.add_argument("--skill", action="append")
-        q.add_argument("--budget", type=int, default=library.DEFAULT_BUDGET)
+        if name != "select":
+            q.add_argument("--budget", type=int, default=library.DEFAULT_BUDGET)
         q.add_argument("--out", type=Path)
         if name == "assess":
             q.add_argument("trace", type=Path)
@@ -56,7 +76,7 @@ def parser():
     }
     for name, desc in commands.items():
         q = sub.add_parser(name, help=desc, description=desc)
-        q.add_argument("--split", choices=dataset.SPLITS + library.SPLITS, default="development")
+        q.add_argument("--split", choices=dataset.SPLITS + library.ALL_SPLITS + curves.SPLITS, default="development")
         q.add_argument("--family", action="append", help="Keep this family, repeatable")
         q.add_argument("--skill", action="append", help="Keep this skill, repeatable")
         q.add_argument("--smoke", action="store_true", help="Eight development requests")
@@ -145,9 +165,9 @@ def reading_records(a, cases, repeats):
     paths = [a.left_trace, a.right_trace]
     if not any(paths):
         return None, None
-    if not all(paths) or a.split not in library.SPLITS:
+    if not all(paths) or a.split not in library.ALL_SPLITS:
         raise ValueError("Reading records require a library run and both trace files")
-    pages = library.partition(library.catalogue(), a.split)
+    pages = library.partition(library.catalogue(a.split), a.split)
     records = [discovery.load(p, cases, pages)[0] for p in paths]
     slots = review.expected_slots(cases, repeats)
     if any(set(rows) != set(slots) for rows in records):
@@ -156,7 +176,7 @@ def reading_records(a, cases, repeats):
     # The reviewers never see tool names, elapsed times or arm labels.
     def observation(rows, pos):
         keys = dict.fromkeys(discovery.delivered(rows[pos]))
-        return [library.passage(pages[k]) for k in keys]
+        return [library.passage(pages[k], document=a.split in library.PACKET_SPLITS) for k in keys]
 
     return ({pos: [observation(rows, pos) for rows in records] for pos in slots},
             dataset.digests(records))
@@ -207,7 +227,7 @@ def transfer(cases, jobs, ask):
 
 
 def sources(a):
-    pages = library.catalogue()
+    pages = library.catalogue(a.split)
     if a.command == "catalog":
         pages = library.partition(pages, a.split)
         if a.query is not None:
@@ -221,6 +241,10 @@ def sources(a):
             keys = [k for k, p in pages.items() if p["channel"] == a.channel]
         save(a.out, jsonl(pages[k] for k in keys))
         return
+    if a.command == "select":
+        cases = dataset.select(library.load(pages), a.split, a.family, a.skill)
+        save(a.out, jsonl(library.selected(cases, pages, a.repeats, a.reverse)))
+        return
     if a.budget < 1:
         raise ValueError("Use a positive budget")
     cases = dataset.select(library.load(pages), a.split, a.family, a.skill)
@@ -232,7 +256,7 @@ def sources(a):
     records, _ = discovery.load(a.trace, cases, pages)
     answers = dataset.read_answers(a.answers, cases) if a.answers else None
     result = discovery.score(cases, records, pages, a.budget, answers)
-    result["manifest"] = {"version": __version__, "command": a.command, "pack": library.PACK,
+    result["manifest"] = {"version": __version__, "command": a.command, "pack": library.pack_id(a.split),
                           "split": a.split, "ids": sorted(cases),
                           "samples": dataset.digests([records] + ([answers] if answers else []))}
     save(a.out, json.dumps(result, indent=2, allow_nan=False) + "\n")
@@ -241,8 +265,8 @@ def sources(a):
 def source_jobs(cases, trace, instructions):
     if not trace:
         raise ValueError("Library writers require --trace from search or an external system")
-    pages = library.catalogue()
-    pages = library.partition(pages, next(iter(cases.values()))["split"])
+    split = next(iter(cases.values()))["split"]
+    pages = library.partition(library.catalogue(split), split)
     rows, repeats = discovery.load(trace, cases, pages)
     jobs = []
     for k, rep in review.expected_slots(cases, repeats):
@@ -254,13 +278,20 @@ def source_jobs(cases, trace, instructions):
 
 
 def run(a):
-    if a.command in ("catalog", "search", "assess"):
+    if a.command in ("catalog", "search", "select", "assess"):
         return sources(a)
-    use_sources = getattr(a, "split", "") in library.SPLITS
-    book = library.load(library.catalogue()) if use_sources else dataset.load()
+    use_sources = getattr(a, "split", "") in library.ALL_SPLITS
+    use_curves = getattr(a, "split", "") in curves.SPLITS
+    if use_sources:
+        book = library.load(library.catalogue(a.split))
+    elif use_curves:
+        book = curves.load()
+    else:
+        book = dataset.load()
     if a.command == "report":
         from .report import render
-        save(a.out, render(a, {**book, **library.load(library.catalogue())}))
+        save(a.out, render(a, {**book, **curves.load(), **library.load(library.catalogue()),
+                                **library.load(library.catalogue("packet-dev"))}))
         return
     if a.command == "list":
         print("Foothold", __version__, "pack", dataset.PACK)
@@ -268,15 +299,32 @@ def run(a):
             selection = dataset.select(book, split)
             print(split, dataset.compact(dataset.inventory(selection)))
             print("  Families:", ", ".join(sorted({c["family"] for c in selection.values()})))
-        pages = library.catalogue()
-        shelf = library.load(pages)
-        print(f"Source collection {library.PACK} · {len(pages)} pages")
-        for split in library.SPLITS:
-            print(split, dataset.compact(dataset.inventory(dataset.select(shelf, split))))
+        charts = curves.load()
+        print("Graph collection", curves.PACK)
+        for split in curves.SPLITS:
+            print(split, dataset.compact(dataset.inventory(dataset.select(charts, split))))
+        for group in (library.SPLITS, library.PACKET_SPLITS):
+            pages = library.catalogue(group[0])
+            shelf = library.load(pages)
+            print(f"Source collection {library.pack_id(group[0])} · {len(pages)} pages")
+            for split in group:
+                print(split, dataset.compact(dataset.inventory(dataset.select(shelf, split))))
         return
 
     cases = dataset.select(book, a.split, a.family, a.skill, a.smoke)
-    if use_sources and a.command == "mismatch":
+    if a.command in ("grid", "check-plots"):
+        answers = dataset.read_answers(a.answers, cases)
+        repeats = review.check_coverage(cases, answers)
+        if a.command == "grid":
+            save(a.out, jsonl(curves.sample_plan(cases, answers)))
+            return
+        result = curves.assess(cases, answers, a.plots)
+        result["manifest"] = {"version": __version__, "command": a.command, "pack": curves.PACK,
+                              "split": a.split, "ids": sorted(cases), "repeats": repeats,
+                              "samples": dataset.digests([answers]), "requests": 0}
+        save(a.out, json.dumps(result, indent=2, allow_nan=False) + "\n")
+        return
+    if (use_sources or use_curves) and a.command == "mismatch":
         raise ValueError("Mismatch is for the core task pairs")
     if a.command == "mismatch":
         if not a.out:
@@ -287,7 +335,8 @@ def run(a):
         save(a.out, jsonl(dataset.export_task(c) for c in cases.values()))
         return
 
-    manifest = {"version": __version__, "pack": library.PACK if use_sources else dataset.PACK,
+    pack = curves.PACK if use_curves else dataset.PACK
+    manifest = {"version": __version__, "pack": library.pack_id(a.split) if use_sources else pack,
                 "command": a.command, "split": a.split,
                 "ids": sorted(cases)}
     if a.command in {"compare", "cost"}:

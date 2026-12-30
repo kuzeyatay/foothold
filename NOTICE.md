@@ -1,9 +1,11 @@
 # Material from others
 
-The 382 questions, fictional passages, grading criteria and changed-case tests in
-`foothold/benchmark.jsonl` are synthetic material developed for Breadboard and Foothold.
-They are distributed under the repository's MIT license. The short prior turns are
-invented context. No private messages, notes or model answers from users are included.
+The 655 questions, source pages, grading criteria and changed problems in the
+application suite are original synthetic material developed for Breadboard and
+Foothold. The repository's MIT license covers `foothold/benchmark.jsonl`,
+`foothold/library.jsonl`, `foothold/discovery.jsonl`, `foothold/packets.jsonl`
+and `foothold/curves.jsonl`. All short prior turns are invented context.
+The suite contains no private messages, user notes or users' model answers.
 
 | Files | From | Licence |
 |---|---|---|

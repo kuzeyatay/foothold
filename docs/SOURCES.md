@@ -2,16 +2,18 @@
 
 A diagram can supply the reason a device works. A glossary with the same title can supply the names. A good retrieval test needs both documents in the index and a question that distinguishes them.
 
-Foothold 1.4 adds 72 questions, 100 short pages and 33 changed problems to the [application suite](SUITE.md). All the material is synthetic. The public channel acts as a small, frozen web. No command contacts the sites described in the collection. No site is required to exist. There are two separate experiments.
+The [application suite](SUITE.md) has two source collections. The first tests open search on 72 questions with 100 pages and 33 changed problems. The second tests selected documents on 36 questions with 197 pages and 28 changed problems. All the material is synthetic. The public channel acts as a small, frozen web. No command contacts the sites described in the collection. No site is required to exist. There are two separate experiments.
 
 * **Retrieval** measures whether a system found and delivered the passages required to answer. This part runs offline without model calls.
 * **Use** measures whether the answer makes the right inference, respects the source, fits the request and lets an independent reader solve a related problem. Run it on answers you collected yourself, or let the suite send selected tasks to a model you configure.
 
+For an unavailable original, a writer can only report what the search or read established. A clear inability to verify the claim suffices when the cause was hidden. Inferring that a missing record never existed is a different claim.
+
 ## Try it locally
 
-Download [foothold-suite.pyz](https://github.com/kuzeyatay/foothold/releases/download/v1.4.0/foothold-suite.pyz). It needs Python 3.9 or later and no third-party packages. From a checkout substitute `python -m foothold.suite`.
+Download [foothold-suite.pyz](https://github.com/kuzeyatay/foothold/releases/download/v1.5.0/foothold-suite.pyz). It needs Python 3.9 or later and no third-party packages. From a checkout substitute `python -m foothold.suite`.
 
-If you just want the inputs, download [foothold-sources.zip](https://github.com/kuzeyatay/foothold/releases/download/v1.4.0/foothold-sources.zip). Each split has the questions and two catalogues. Keep the validation and test folders separate from development. The zip omits the grading keys and changed problems. Rebuild both downloads from a checkout with `python scripts/package_suite.py foothold-suite.pyz --sources foothold-sources.zip`.
+If you just want the inputs, download [foothold-sources.zip](https://github.com/kuzeyatay/foothold/releases/download/v1.5.0/foothold-sources.zip). Each split has the questions and two catalogues. Keep the validation and test folders separate from development. The zip omits the grading keys and changed problems. Rebuild both downloads from a checkout with `python scripts/package_suite.py foothold-suite.pyz --sources foothold-sources.zip`.
 
 ```sh
 python foothold-suite.pyz export --split library-dev --out questions.jsonl
@@ -25,6 +27,33 @@ python foothold-suite.pyz assess reference.jsonl --split library-dev --out retri
 Open `retrieval.json`. Under `all`, `links` counts where each required piece of evidence ended up. `complete_in_budget` counts questions with every required piece available in time. Under `items`, look up a question ID to see what the reference missed. Use `catalog --page PAGE_ID` with the same split and channel to read a page. The default channel is local.
 
 The reference searches the local channel for every question, even a thank you. It ranks up to eight results with BM25, a word-matching algorithm which weights rarer terms more heavily, and sends whole readable passages in rank order if they fit. This deliberately weak reference has no access to the expected sources. It misses public evidence and can waste searches. It does not set a target for how often a system should search.
+
+## Test a selection of documents
+
+A reader attaches several pages and asks one question. Which pages did the system really use? One sheet might define a dial's scale, another the weight of the container on it. A complete answer has to apply both corrections to the same measurement. A link to the right collection is a weaker result than a credit beside each step.
+
+Each of `packet-dev`, `packet-validation` and `packet-test` contains 12 requests with its own sources and subject families. The selected pages include plausible distractions. In some tasks the selection lacks one essential record that is available elsewhere in the local catalogue. Others ask for an answer whose exact form precludes citations. The public catalogue is empty for these splits. Use only the local files, and honor any further limit in the request.
+
+```sh
+python foothold-suite.pyz export --split packet-dev --out requests.jsonl
+python foothold-suite.pyz catalog --split packet-dev --out sheets.jsonl
+python foothold-suite.pyz select --split packet-dev --out selected.jsonl
+python foothold-suite.pyz select --split packet-dev --reverse --out reversed.jsonl
+python foothold-suite.pyz assess selected.jsonl --split packet-dev --out attached.json
+python foothold-suite.pyz write --split packet-dev --trace selected.jsonl
+```
+
+The last command prints a plan. `select` exports one trace per question. It records the supplied page IDs in `ranked` and the readable ones in `read`. It preserves order and distractors. A scan with no body can be listed but cannot count as read. Use `--repeats 2` to prepare two identical input sets for independent writer calls. To change only page position, repeat the same trial on the reversed trace. Reversing the order of two answers for a reviewer is a separate control.
+
+To test retrieval, give both systems the same requests, selected page IDs and local catalogue. Log the pages each actually sent to the writer, including any further reads. If the system saw only titles, leave `read` empty in that event. Never supply the grading key or a later question. Compare source use and application as below, substituting the packet split. The [data-only archive](https://github.com/kuzeyatay/foothold/releases/download/v1.5.0/foothold-sources.zip) includes `selection.jsonl` for each packet split.
+
+### What a further read contributed
+
+* `selection.selection_gaps` counts required pieces of evidence missing from the supplied set. `selection_gaps_filled` counts how many of those the writer actually received. `outside_selection` counts distinct pages beyond that set, whether relevant or irrelevant.
+* `added_evidence` tracks reads after the initial automatic delivery. A new link is a required piece of evidence reaching the writer for the first time. An event that brings two missing facts can count once under `events_adding_support` and twice under `links_added`. Duplicate pages count toward `repeated_reads`. Verification can be useful even when it supplies no new link. These counts include late reads. Check `complete_in_budget` separately.
+* A supported page credit can take the form `[Title](/docs/d-0123456789ab.pdf#page=3)` when the catalogue identifies page 3 of that document. A conflicting page number in the label is invalid. The deterministic check uses identifiers, never a network request.
+* An immediate, unambiguous inline citation after a quotation of three or more words binds that quotation to its own source. `misattributed_quotes` tracks misplaced credits even if both sources appear elsewhere. Lists of citations, distant bibliographies, paraphrases and surrounding prose need review. Pass both traces to `compare` so that the reviewer can check each step against the evidence that side saw.
+* For a graph, record the axes, units and representative observed points in the answer's `observations` field. Sample near a change and inside a curved interval. Do not paste the reference answer into the observations. The suite does not execute plotting code.
 
 ## Run another system
 
@@ -91,8 +120,9 @@ Each side can have its own trace. Use the same trace on both sides when comparin
 * **Activation** counts observed fan-out calls, requests with at least one call and untagged actions. A mixed local and public call counts once. Tag executions from the tool log. Finding a tool by name or seeing a model propose one is insufficient. Counts are lower bounds if actions are untagged.
 * **First delivery** credits each required link to the first original supplied within budget. The initial automatic passages can answer a request completely. For requests still missing evidence, `gap_closed` counts how often later actions supplied all outstanding links in time. A direct read can achieve that too. Tasks without required sources have no coverage score.
 * **Scope** checks direct replies, local evidence, public-only requests, mixed evidence and unavailable material separately. Check unsuccessful and blocked actions, extra public actions and attempted exposure of private test identifiers. Exposure uses normalized literal matching. It cannot detect every paraphrase or verify network traffic.
-* **Attribution** distinguishes a document link from a precise page. Use `[p-…]` or an unambiguous Markdown document link with an explicit page label. The scorer recognizes a document ID in the destination, including an encoded path. It checks straight and curly double-quoted spans and Markdown block quotes against the delivered material, normalizing Unicode and spaces. A full sentence from a credited required original is necessary on quote tasks. A short title alone cannot pass. This is a mechanical check. Review the context and the link target yourself.
+* **Attribution** distinguishes a document link from a precise page. Use `[p-…]` or an unambiguous Markdown document link with an explicit page label. Use the document ID as the final path component or the encoded `note` value, optionally ending in `.md` or `.pdf`. A PDF file or `/pdf/<document>` route can use `#page=3`. An ID buried in a tracking parameter earns no credit. A page ID in a linked label must agree with the document and any page locator. It checks straight and curly double-quoted spans and Markdown block quotes against the delivered material, normalizing Unicode and spaces. A full sentence from a credited required original is necessary on quote tasks. A short title alone cannot pass. This is a mechanical check. Review the context and the link target yourself.
 * **Use** is judged separately. A source can name a quantity without explaining how to compute it. Two facts may occur together without one causing the other. A reasonable illustration can go beyond the source if the writer identifies the inference. Inspect correctness, grounding and the reasoning step even when the citation is perfect.
+* **Paired evidence** groups answer pairs by what both writers actually received. The same ordered pages, including repeats, can still produce different answers. Conversely, one writer may have received a decisive passage that the other missed. The report compares explanation gains and losses with changes on the application test in each group. It includes late deliveries here because a writer can use them. Group membership alone cannot isolate a causal effect.
 * **Transfer** asks whether the reader can apply the idea with a changed condition. Look at the source and empty controls alongside it. The reader can solve some problems independently or fail despite good material. Neither a model preference nor a reader score demonstrates human learning.
 
 Report wins, losses, ties and disagreements between orders. State the number of independent families, repetitions, changed problems and controls. Show retrieval costs alongside provider usage for the complete task, including tool rounds. Count offline reviewer and reader costs separately. A shorter search response does not guarantee a cheaper completed answer.

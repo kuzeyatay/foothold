@@ -25,16 +25,18 @@ Where the reader loses footing (first reading):
 
 ## Compare two systems
 
-[Foothold 1.4](https://github.com/kuzeyatay/foothold/releases/tag/v1.4.0) has **574 synthetic questions** and **171 changed problems**. Can a reader work out where a number came from? Does a label explain which rule to use? Can the system give just the requested value on the same material? Compare replies in both presentation orders, inspect missed steps and check token use and latency when supplied.
+[Foothold 1.5](https://github.com/kuzeyatay/foothold/releases/tag/v1.5.0) has **655 synthetic questions** and **229 changed problems**. Can a reader work out where a number came from? Does a label explain which rule to use? Can the system give just the requested value on the same material? Compare replies in both presentation orders, inspect missed steps and check token use and latency when supplied.
 
-[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.4.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
+[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.5.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
 
 ```sh
 python foothold-suite.pyz list
 python foothold-suite.pyz export --smoke --out questions.jsonl
 ```
 
-The new [source collection](docs/SOURCES.md) asks whether the writer found the page that explains the answer. Search 100 invented pages across local and public channels. Trace the missing step to the search, the passage budget or the explanation. The 72 new requests have their own three splits. The 502 original requests are unchanged. [Download just the new questions and sources](https://github.com/kuzeyatay/foothold/releases/download/v1.4.0/foothold-sources.zip).
+The [graph checks](docs/PLOTS.md) compare three requests on the same material. Can a system derive and plot a relationship, explain a puzzling feature, and give just a short answer when asked? Inspect the rendered values and check for unnecessary graphs offline.
+
+The [source collection](docs/SOURCES.md) has 108 questions across 297 invented pages. Search a local and public catalogue, or start with a [selection of documents](docs/SOURCES.md#test-a-selection-of-documents). Find out which missing facts a further read supplied, whether each quotation belongs to the page beside it, and whether a reader can apply the result. [Download the questions and documents without the grading keys](https://github.com/kuzeyatay/foothold/releases/download/v1.5.0/foothold-sources.zip).
 
 ```sh
 python foothold-suite.pyz search --split library-dev --out search.jsonl

@@ -42,11 +42,12 @@ class DistributionTests(unittest.TestCase):
         with zipfile.ZipFile(app) as package:
             self.assertIsNone(package.testzip())
             self.assertEqual(set(package.namelist()), {
-                "LICENSE", "NOTICE.md", "docs/SUITE.md", "docs/SOURCES.md", "__main__.py", "foothold/__init__.py",
+                "LICENSE", "NOTICE.md", "docs/SUITE.md", "docs/SOURCES.md", "docs/PLOTS.md", "__main__.py", "foothold/__init__.py",
                 "foothold/dataset.py", "foothold/measurement.py", "foothold/benchmark.jsonl",
                 "foothold/report.py", "foothold/review.py", "foothold/style.py",
                 "foothold/suite.py", "foothold/transport.py",
-                "foothold/library.py", "foothold/library.jsonl", "foothold/discovery.py", "foothold/discovery.jsonl",
+                "foothold/curves.py", "foothold/curves.jsonl",
+                "foothold/packets.jsonl", "foothold/library.py", "foothold/library.jsonl", "foothold/discovery.py", "foothold/discovery.jsonl",
             })
         self.assertIn(__version__, self.command(app, "--version"))
         self.assertIn(dataset.PACK, self.command(app, "list"))
@@ -72,13 +73,37 @@ class DistributionTests(unittest.TestCase):
                 self.assertEqual([json.loads(s) for s in lines if s],
                                  [dataset.export_task(r) for r in expected.values()])
 
+    def test_chart_workflow_in_isolated_application(self):
+        app = self.work / "standalone.pyz"
+        self.command(ROOT / "scripts" / "package_suite.py", app)
+        split = ["--split", "curve-validation"]
+        rows = [json.loads(s) for s in self.command(app, "export", *split).splitlines()]
+        self.assertEqual(len(rows), 15)
+        self.assertTrue(all(set(row) == {"id", "context", "question"} for row in rows))
+        answers, traces = self.work / "answers.jsonl", self.work / "traces.jsonl"
+        answers.write_text("".join(json.dumps({"id": r["id"], "text": "No chart"}) + "\n"
+                                   for r in rows), encoding="utf8")
+        jobs = [json.loads(s) for s in self.command(app, "grid", answers, *split).splitlines()]
+        self.assertEqual(len(jobs), len(rows))
+        for j in jobs:
+            self.assertTrue(j.pop("positions"))
+            j.update(unreadable=0, series=[])
+        traces.write_text("".join(json.dumps(j) + "\n" for j in jobs), encoding="utf8")
+        audit = json.loads(self.command(app, "check-plots", answers, traces, *split))
+        self.assertEqual(audit["all"]["flags"], {"missing": 5})
+        self.assertEqual(audit["manifest"]["requests"], 0)
+        self.command(app, "check-plots", answers, traces, "--split", "curve-test", ok=False)
+
     def test_data_only_archive_matches_public_exports(self):
         runner = self.work / "suite.pyz"
         data = self.work / "inputs.zip"
         self.command(ROOT / "scripts" / "package_suite.py", runner, "--sources", data)
         with zipfile.ZipFile(data) as bundle:
-            self.assertEqual(len(bundle.namelist()), 9)
-            for split in library.SPLITS:
+            self.assertEqual(len(bundle.namelist()), 21)
+            for split in library.ALL_SPLITS:
+                if split in library.PACKET_SPLITS:
+                    selection = bundle.read(split + "/selection.jsonl").decode("utf8")
+                    self.assertEqual(selection, self.command(runner, "select", "--split", split).replace("\r\n", "\n"))
                 visible = bundle.read(split + "/questions.jsonl").decode("utf8")
                 self.assertEqual(visible, self.command(runner, "export", "--split", split).replace("\r\n", "\n"))
                 for line in visible.splitlines():
