@@ -1,7 +1,7 @@
 """Offline, script-free report. Recheck case membership and recompute summaries."""
 from html import escape
 
-from . import curves, dataset, measurement, review
+from . import curves, dataset, measurement, passages, review
 from .style import CSS
 
 NAMES = {"left": "Baseline", "right": "Candidate", "tie": "Tie", "split": "Disagreement",
@@ -29,6 +29,8 @@ def read(path, command):
     m = result["manifest"]
     from . import library
     base = curves.PACK if m.get("split") in curves.SPLITS else dataset.PACK
+    if m.get("split") in passages.SPLITS:
+        base = passages.PACK
     expected = library.pack_id(m["split"]) if m.get("split") in library.ALL_SPLITS else base
     if m["pack"] != expected or m["command"] != command:
         raise ValueError(f"Expected a {command} result for this question pack")
@@ -61,6 +63,7 @@ def probes(paths, cases, m):
         raise ValueError("Include both probes and, optionally, both controls")
     relevant = {k: v for k, v in cases.items() if "probe" in v}
     found, rows, settings, twins = {}, [], set(), []
+    adjacent = []
     for i, path in enumerate(paths):
         if not path:
             continue
@@ -75,6 +78,10 @@ def probes(paths, cases, m):
         replies = {k: review.responses(dataset.compact(v["response"])) for k, v in items.items()}
         values = measurement.transfer(relevant, replies)
         found[name] = replies
+        for contrast in values.get("passages", ()):
+            counts = contrast["reader"]
+            adjacent.append([NAMES[name], contrast["pairs"], counts["first"], counts["second"],
+                             counts["both"], counts["lost"], counts["gained"]])
         v = values["values"]
         pairs = f'{values["both"]}/{values["pairs"]}' if values["pairs"] else None
         if values["pairs"]:
@@ -103,6 +110,12 @@ def probes(paths, cases, m):
         note += ('<p class="muted">The second row counts problems solved with the source and missed '
                  'without help. A reader can guess or supply a missing step. These controls describe '
                  'this run, and results can change with the reader.</p>')
+    if adjacent:
+        note += ('<h3>Could the reader still apply the idea?</h3>'
+                 '<p>Each pair uses the same changed problem. Only the paragraph beside the highlight changes. '
+                 'Lost and gained refer to the change from neutral text to the nearby story.</p>'
+                 + table("Reader results with a nearby story",
+                         ("Evidence", "Pairs", "Neutral", "Story", "Both", "Lost", "Gained"), adjacent))
     if twins:
         note += ('<h3>Did the rule make a difference?</h3>'
                  '<p>Each pair asks the same new question under two different rules. '
@@ -147,6 +160,26 @@ def working_table(scores):
             'A correct conclusion can still leave out the calculation. Short delivery tasks are scored separately.</p>'
             + table("Worked steps", ["Task", "Pairs", "Base supported", "New supported", "Base gaps",
                                      "New gaps", "Gained", "Lost"], cells))
+
+
+def passage_table(scores):
+    changes = {("quiet", "nearby"): "Add the story", ("nearby", "shift"): "Move the highlight",
+               ("nearby", "specific"): "Change the question"}
+    rows = []
+    for result in scores.get("passages", ()):
+        for side in SIDES:
+            data = result[side]
+            rows.append([changes[result["from"], result["to"]], NAMES[side], result["pairs"],
+                         data["first"], data["second"], data["both"], data["lost"], data["gained"]])
+    if not rows:
+        return ""
+    return ('<h3>Did the reply follow the reader?</h3>'
+            '<p>Each row compares two questions within one system. First replace a neutral paragraph with '
+            'a story. Keeping the story on the page, move the highlight or ask a different question. '
+            'Lost counts a full pass on the first task followed by a miss on the second. '
+            'Gained counts the reverse. Pairs share questions.</p>'
+            + table("Reading contrasts", ("Change", "System", "Pairs", "First", "Second", "Both", "Lost", "Gained"),
+                    rows))
 
 
 def contrast_table(matched):
@@ -429,6 +462,16 @@ def source_report(args, cases, files, manifest, decisions, evidence=None):
     return "".join(out), details
 
 
+def given_material(case):
+    text = case["input"]["context"]
+    if case.get("split") not in passages.SPLITS:
+        return paragraph("Given material", text)
+    before, excerpt = text.split("<mark>")
+    selected, after = excerpt.split("</mark>")
+    return (f"<h3>Given material</h3><pre>{escape(before)}<mark>{escape(selected)}</mark>"
+            f"{escape(after)}</pre>")
+
+
 def detail(pos, c, r, answers, transfers, sources=None):
     key, rep = pos
     win = r["winner"]
@@ -442,7 +485,7 @@ def detail(pos, c, r, answers, transfers, sources=None):
     out = [f'<details><summary><span class="badge {tone}">{label}</span>',
            escape(c["input"]["question"]), '</summary>',
            f'<small>{escape(key)} · {escape(c["skill"])} · repeat {fmt(rep)}</small>',
-           paragraph("Given material", c["input"]["context"]), '<div class="grid answers">']
+           given_material(c), '<div class="grid answers">']
     for s in SIDES:
         missed = [t for k, t in zip(review.DIMENSIONS, LABELS) if not r[s][k]]
         out.append(f'<div><h3>{NAMES[s]}</h3>')
@@ -610,7 +653,7 @@ def render(args, book):
                        for s, v in scores["by_skill"].items()]), "</div>",
                 working_table(scores), sources, plot_report(args, cases, files, m, items),
                 terminology_table(terms),
-                contrast_table(scores["matched"]), stability(scores["stability"]), applications,
+                passage_table(scores), contrast_table(scores["matched"]), stability(scores["stability"]), applications,
                 agreement(cases, items, evidence), reading_length(items, files),
                 costs(money, result["evaluator"]), '<h2 id="cases">Read the cases</h2>',
                 '<p>Regressions come first. Open a question to check both reviews.</p>'])

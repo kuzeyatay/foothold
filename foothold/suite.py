@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from . import curves, dataset, discovery, library, measurement, review
+from . import curves, dataset, discovery, library, measurement, passages, review
 from .transport import Endpoint, Journal
 
 
@@ -76,7 +76,8 @@ def parser():
     }
     for name, desc in commands.items():
         q = sub.add_parser(name, help=desc, description=desc)
-        q.add_argument("--split", choices=dataset.SPLITS + library.ALL_SPLITS + curves.SPLITS, default="development")
+        q.add_argument("--split", choices=dataset.SPLITS + library.ALL_SPLITS + curves.SPLITS + passages.SPLITS,
+                       default="development")
         q.add_argument("--family", action="append", help="Keep this family, repeatable")
         q.add_argument("--skill", action="append", help="Keep this skill, repeatable")
         q.add_argument("--smoke", action="store_true", help="Eight development requests")
@@ -282,15 +283,19 @@ def run(a):
         return sources(a)
     use_sources = getattr(a, "split", "") in library.ALL_SPLITS
     use_curves = getattr(a, "split", "") in curves.SPLITS
+    use_passages = getattr(a, "split", "") in passages.SPLITS
     if use_sources:
         book = library.load(library.catalogue(a.split))
     elif use_curves:
         book = curves.load()
+    elif use_passages:
+        book = passages.load()
     else:
         book = dataset.load()
     if a.command == "report":
         from .report import render
-        save(a.out, render(a, {**book, **curves.load(), **library.load(library.catalogue()),
+        save(a.out, render(a, {**book, **curves.load(), **passages.load(),
+                                **library.load(library.catalogue()),
                                 **library.load(library.catalogue("packet-dev"))}))
         return
     if a.command == "list":
@@ -299,6 +304,10 @@ def run(a):
             selection = dataset.select(book, split)
             print(split, dataset.compact(dataset.inventory(selection)))
             print("  Families:", ", ".join(sorted({c["family"] for c in selection.values()})))
+        readings = passages.load()
+        print("Reading collection", passages.PACK)
+        for split in passages.SPLITS:
+            print(split, dataset.compact(dataset.inventory(dataset.select(readings, split))))
         charts = curves.load()
         print("Graph collection", curves.PACK)
         for split in curves.SPLITS:
@@ -324,7 +333,7 @@ def run(a):
                               "samples": dataset.digests([answers]), "requests": 0}
         save(a.out, json.dumps(result, indent=2, allow_nan=False) + "\n")
         return
-    if (use_sources or use_curves) and a.command == "mismatch":
+    if (use_sources or use_curves or use_passages) and a.command == "mismatch":
         raise ValueError("Mismatch is for the core task pairs")
     if a.command == "mismatch":
         if not a.out:
@@ -335,7 +344,7 @@ def run(a):
         save(a.out, jsonl(dataset.export_task(c) for c in cases.values()))
         return
 
-    pack = curves.PACK if use_curves else dataset.PACK
+    pack = curves.PACK if use_curves else passages.PACK if use_passages else dataset.PACK
     manifest = {"version": __version__, "pack": library.pack_id(a.split) if use_sources else pack,
                 "command": a.command, "split": a.split,
                 "ids": sorted(cases)}

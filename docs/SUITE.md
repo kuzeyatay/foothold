@@ -2,11 +2,11 @@
 
 Foothold’s application suite checks what someone could do after reading a reply. It also checks when to stop. A question about a number, a request for its derivation and a request for a diagram can all refer to the same paragraph.
 
-The suite includes 502 core questions, 108 [source tasks](SOURCES.md) and 45 [graph tasks](PLOTS.md). All are synthetic. You can export just the questions, run any system on them, compare two sets of responses and see whether an independent reader can use a response in a different situation. The original score and the task review retain their own protocols.
+The suite includes 502 core questions, 108 [source tasks](SOURCES.md), 45 [graph tasks](PLOTS.md) and 128 [reading tasks](PASSAGES.md). All are synthetic. You can export just the questions, run any system on them, compare two sets of responses and see whether an independent reader can use a response in a different situation. The original score and the task review retain their own protocols.
 
 ## Start with eight questions
 
-Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.5.0) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
+Use Python 3.9 or later. The [release](https://github.com/kuzeyatay/foothold/releases/tag/v1.6.0) includes a single file named `foothold-suite.pyz`. It needs only Python's standard library. From a checkout use `python -m foothold.suite` in place of `python foothold-suite.pyz` throughout.
 
 ```sh
 python foothold-suite.pyz list
@@ -127,6 +127,8 @@ The 23 pairs of twin problems also test whether the reader can distinguish two r
 Run controls with matching filters and repeat counts. The empty control tests how far the reader can get on its own. The source control checks that the task can be answered from the material. Shared facts include common starting conditions for the twins and background for some independent problems. For example, someone planning a new ferry trip needs the departure timetable, even if the original question only required one sailing. Keep the facts identical across all conditions. Use `--no-givens` on all conditions for the stricter check.
 
 ### Comparing releases
+
+Version 1.6.0 adds [reading tests](PASSAGES.md) with separate `passage-dev`, `passage-validation` and `passage-test` pages. Four requests in each family change the adjacent paragraph, the selected text or the question. The comparison and reader reports count which matched tasks passed before and after each change. The new pack keeps the original question files and checksums intact.
 
 Version 1.5.0 adds 81 questions and 58 changed problems. The [graph checks](PLOTS.md) use 15 families with three tasks each. The remaining 36 questions use 197 synthetic pages. The [selected document tests](SOURCES.md#test-a-selection-of-documents) measure what additional reads contribute. You can reverse the same selection to test whether position changes source use. Previous question files retain their checksums. Citation checks now account for PDF page fragments and immediately attached quotation credits. Re-evaluate both sides under the same release.
 

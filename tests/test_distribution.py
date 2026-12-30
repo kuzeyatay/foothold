@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
-from foothold import __version__, dataset, library
+from foothold import __version__, dataset, library, passages
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +47,7 @@ class DistributionTests(unittest.TestCase):
                 "foothold/report.py", "foothold/review.py", "foothold/style.py",
                 "foothold/suite.py", "foothold/transport.py",
                 "foothold/curves.py", "foothold/curves.jsonl",
+                "foothold/passages.py", "foothold/passages.jsonl", "docs/PASSAGES.md",
                 "foothold/packets.jsonl", "foothold/library.py", "foothold/library.jsonl", "foothold/discovery.py", "foothold/discovery.jsonl",
             })
         self.assertIn(__version__, self.command(app, "--version"))
@@ -66,6 +67,13 @@ class DistributionTests(unittest.TestCase):
         self.assertIn("Offline plan", plan)
         self.assertFalse(output.exists())
         self.assertFalse(Path(str(output) + ".work").exists())
+        self.assertIn(passages.PACK, self.command(app, "list"))
+        for split in passages.SPLITS:
+            expected = dataset.select(passages.load(), split)
+            rows = self.command(app, "export", "--split", split).splitlines()
+            self.assertEqual([json.loads(s) for s in rows],
+                             [dataset.export_task(r) for r in expected.values()])
+            self.assertIn("Offline plan", self.command(app, "write", "--split", split, "--out", output))
         for split in dataset.SPLITS:
             with self.subTest(split=split):
                 expected = dataset.select(dataset.load(), split)

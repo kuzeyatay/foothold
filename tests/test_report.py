@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from foothold import __version__, dataset, measurement, review, suite
+from foothold import __version__, dataset, measurement, passages, review, suite
 
 
 class ReportTests(unittest.TestCase):
@@ -16,9 +16,10 @@ class ReportTests(unittest.TestCase):
         self.prepare("development", "reconstruct-Gate")
 
     def prepare(self, split, family, candidate="a different record"):
-        self.cases = dataset.select(dataset.load(), split, family=[family])
+        pack = passages if split in passages.SPLITS else dataset
+        self.cases = dataset.select(pack.load(), split, family=[family])
         self.ids = sorted(self.cases)
-        self.manifest = {"version": __version__, "pack": dataset.PACK, "ids": self.ids, "split": split,
+        self.manifest = {"version": __version__, "pack": pack.PACK, "ids": self.ids, "split": split,
                          "model": "evaluator", "effort": "", "repeats": 1, "endpoint_digest": "a", "chatmock": False}
         self.slots = review.expected_slots(self.cases, 1)
         self.files = {}
@@ -50,7 +51,8 @@ class ReportTests(unittest.TestCase):
             evidence = [self.samples[i]] if i < 2 else []
             m = dict(self.manifest, command="probe", mode="answer" if i < 2 else name, samples=evidence, shared=True)
             sample = {"manifest": m, "evaluator": {"calls": 2},
-                      "items": [{"id": k, "repeat": j, "response": [None, 0]} for k, j in self.slots]}
+                      "items": [{"id": k, "repeat": j, "response": [None, 0]} for k, j in self.slots
+                                if "probe" in self.cases[k]]}
             self.write(name, sample)
             self.probe[name] = sample
 
@@ -65,6 +67,22 @@ class ReportTests(unittest.TestCase):
             argv += ["--" + option, str(self.files[option])]
         suite.run(suite.parser().parse_args(argv))
         return dest.read_text("utf8")
+
+    def test_passages_use_both_orders_and_recompute_reading_contrasts(self):
+        self.prepare("passage-dev", "reading-line")
+        self.assertEqual(len(self.data["passages"]), 3)
+        self.data["passages"] = []
+        self.write("comparison", self.data)
+        page = self.report("left", "right", "probe-left", "probe-right", "source", "empty")
+        self.assertIn('aria-label="Reading contrasts"', page)
+        self.assertIn('aria-label="Reader results with a nearby story"', page)
+        self.assertNotIn('aria-label="Sensitivity to a changed rule"', page)
+        self.assertIn("<mark>The feed belt", page)
+        self.assertNotIn("<script>", page)
+        self.data["manifest"]["pack"] = dataset.PACK
+        self.write("comparison", self.data)
+        with self.assertRaisesRegex(ValueError, "pack"):
+            self.report()
 
     def test_supported_steps_are_rebuilt_from_both_orders(self):
         self.prepare("worked", "work-Counter")

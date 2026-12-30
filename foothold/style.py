@@ -19,6 +19,7 @@ h3{font-size:1rem;margin:1em 0 .35em}
 p{margin:.55em 0 .9em;max-width:82ch}
 small,.muted,footer{color:var(--soft);font-size:.9rem}
 pre{white-space:pre-wrap;font:inherit;overflow-wrap:anywhere;margin:.35em 0}
+mark{color:inherit;background:color-mix(in srgb,var(--accent) 17%,var(--paper));box-decoration-break:clone}
 dl{display:grid;grid-template-columns:repeat(4,1fr);margin:1.7em 0 1em;gap:16px}
 dl div{border-top:1px solid var(--line);padding-top:10px}
 dt,.badge,header b{font-size:.78rem;font-weight:650;letter-spacing:.06em;text-transform:uppercase}

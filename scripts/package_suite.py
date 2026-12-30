@@ -8,13 +8,14 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("__init__.py", "benchmark.jsonl", "suite.py", "review.py", "transport.py",
            "measurement.py", "dataset.py", "report.py", "style.py", "curves.py", "curves.jsonl",
-           "library.py", "library.jsonl", "discovery.py", "discovery.jsonl", "packets.jsonl")
+           "library.py", "library.jsonl", "discovery.py", "discovery.jsonl", "packets.jsonl",
+           "passages.py", "passages.jsonl")
 
 
 def build(target):
     items = {f"foothold/{f}": (ROOT / "foothold" / f).read_bytes() for f in MODULES}
     items["__main__.py"] = b"from foothold.suite import main\nmain()\n"
-    for name in ("LICENSE", "NOTICE.md", "docs/SUITE.md", "docs/SOURCES.md", "docs/PLOTS.md"):
+    for name in ("LICENSE", "NOTICE.md", "docs/SUITE.md", "docs/SOURCES.md", "docs/PLOTS.md", "docs/PASSAGES.md"):
         items[name] = (ROOT / name).read_bytes()
     archive(target, items)
 

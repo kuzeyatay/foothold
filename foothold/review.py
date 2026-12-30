@@ -77,6 +77,12 @@ def compare_messages(case, left, right, flipped, readings=None):
         rubric += "\n" + WORKED[case["skill"]]
     elif case.get("split") == "sections":
         rubric += "\n" + SECTIONS[case["skill"]]
+    if case.get("split", "").startswith("passage-"):
+        rubric += ("\n<mark> encloses the selection. An explicit task takes precedence. "
+                   "For a general reading question check whether the answer explains the selected words "
+                   "and makes the reasoning explicit. An accurate account of adjacent events can miss both. "
+                   "A relevant worked illustration may be hypothetical if clearly presented as such. "
+                   "Check whether it explains the step. Do not reward or penalize its mere presence.")
     if case.get("split", "").startswith("curve-"):
         rubric += ("\nCompare the same quantities throughout a reply. Check units, the starting value, "
                    "turning points and what changes between them. For a requested plot, require a visible "

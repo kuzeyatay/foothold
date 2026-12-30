@@ -2,6 +2,12 @@
 
 An answer can give the right equation and leave a reader unable to build it again. Another can teach a subject well when the reader just wanted the order of three chapters. Foothold checks both failures. [Run the suite](SUITE.md) to compare systems. The checks below describe the scope of the measurements.
 
+## Can the answer follow a highlight?
+
+The [reading collection](PASSAGES.md) separates three changes. A story appears beside a selected claim. The selection moves to the story. A separate request asks for a specific detail while the original claim is still selected. For each change the report shows gains and losses on matched tasks. A reply can accurately paraphrase a dramatic event and leave the selected mechanism unexplained.
+
+The first two conditions use one changed problem per family. The same reader has to apply the same idea in both. Reviewers see the request, selection and page, while the application problem remains hidden. A changed answer can use a helpful nearby fact or legitimately change its illustration. Inspect the flagged pairs before attributing any loss to distraction.
+
 ## Which step does the reader need?
 
 A quantity falls from 4 to 1 at a particular instant. Its ordinary rate stays bounded. A writer introduces a unit impulse into the rate equation and gives it a coefficient of −3. Where did the multiplication come from?

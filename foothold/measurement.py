@@ -5,6 +5,7 @@ from random import Random
 import re
 import unicodedata
 
+from . import passages
 from .review import DIMENSIONS, outcome
 
 
@@ -301,8 +302,12 @@ def summarize(cases, decisions):
     order = Counter("tie" if a["winner"] == "tie" else "first" if a["winner"] == a["first"] else "second"
                     for item in items for a in item.get("orders", ()))
     work = worked_steps(cases, decisions)
+    reading = passages.contrasts(cases, {
+        pos: {side: all(d[side].values()) for side in ("left", "right")} for pos, d in decisions.items()
+    })
     return {**_scores(items), "presentation": dict(order), "matched": matched_groups(cases, decisions),
             **({"working": work} if work else {}),
+            **({"passages": reading} if reading else {}),
             "by_skill": {k: _scores(v) for k, v in sorted(skills.items())},
             "by_repeat": {str(k): _scores(v) for k, v in sorted(repeats.items())},
             "families": dict(family_pass), "stability": family_stability(families),
@@ -335,11 +340,15 @@ def transfer(cases, responses):
         whole += passed
         # A source or graph family changes the task while keeping the
         # material fixed. Only rule twins ask the identical application.
-        if "evidence" not in case and "chart" not in case:
+        if "evidence" not in case and "chart" not in case and case.get("split") not in passages.SPLITS:
             by_family[case["family"], rep].append((key, reply, passed))
         items.append({"id": key, "repeat": rep, "response": reply, "outcome": verdict})
     pairs = [v for v in by_family.values() if len(v) == 2]
+    reading = passages.contrasts(cases, {
+        (i["id"], i["repeat"]): {"reader": i["outcome"] == ["correct", "correct"]} for i in items
+    })
     return {"n": len(items), "values": {k: counts[k] for k in ("correct", "missing", "wrong")},
+            **({"passages": reading} if reading else {}),
             "whole": whole, "pairs": len(pairs), "both": sum(a[2] and b[2] for a, b in pairs),
             "twin_flags": _twin_counts(cases, pairs), "items": items}
 
