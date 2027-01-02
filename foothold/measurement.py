@@ -5,7 +5,7 @@ from random import Random
 import re
 import unicodedata
 
-from . import passages
+from . import connections, passages
 from .review import DIMENSIONS, outcome
 
 
@@ -130,7 +130,8 @@ def decision(forward, reverse):
     a, b = forward["winner"], reverse["winner"]
     d = {"winner": a if a == b else "split", "reasons": [forward["reason"], reverse["reason"]],
          "orders": [{"first": r["order"], "winner": r["winner"], "left": r["left"], "right": r["right"],
-                     "receipt": r.get("receipt")} for r in (forward, reverse)]}
+                     "receipt": r.get("receipt"), **({"connection": r["connection"]} if "connection" in r else {})}
+                    for r in (forward, reverse)]}
     for name in ("left", "right"):
         d[name] = {k: min(forward[name][i], reverse[name][i]) for i, k in enumerate(DIMENSIONS)}
     return d
@@ -284,12 +285,15 @@ def summarize(cases, decisions):
     if not decisions:
         raise ValueError("No reviews")
     skills, families, repeats = defaultdict(list), defaultdict(list), defaultdict(list)
+    links_by_kind = defaultdict(list)
     items, lost, gained = [], [], []
     for (key, rep), d in sorted(decisions.items()):
         row = cases[key]
         skills[row["skill"]].append(d)
         families[row["family"]].append(d)
         repeats[rep].append(d)
+        if row.get("split") in connections.SPLITS and row.get("relationship"):
+            links_by_kind[row["relationship"], row["skill"]].append(d)
         items.append({"id": key, "repeat": rep, **d})
         a, b = all(d["left"].values()), all(d["right"].values())
         if a != b:
@@ -301,12 +305,18 @@ def summarize(cases, decisions):
         family_pass["gain" if gap > 0 else "loss" if gap < 0 else "even"] += 1
     order = Counter("tie" if a["winner"] == "tie" else "first" if a["winner"] == a["first"] else "second"
                     for item in items for a in item.get("orders", ()))
+    links = connections.usage(cases, decisions)
+    by_kind = {}
+    for (kind, mode), values in sorted(links_by_kind.items()):
+        by_kind.setdefault(kind, {})[mode] = _scores(values)
     work = worked_steps(cases, decisions)
     reading = passages.contrasts(cases, {
         pos: {side: all(d[side].values()) for side in ("left", "right")} for pos, d in decisions.items()
     })
     return {**_scores(items), "presentation": dict(order), "matched": matched_groups(cases, decisions),
             **({"working": work} if work else {}),
+            **({"connection_use": links, "adaptation": connections.adaptation(cases, decisions)} if links else {}),
+            **({"by_relationship": by_kind} if by_kind else {}),
             **({"passages": reading} if reading else {}),
             "by_skill": {k: _scores(v) for k, v in sorted(skills.items())},
             "by_repeat": {str(k): _scores(v) for k, v in sorted(repeats.items())},
@@ -347,7 +357,15 @@ def transfer(cases, responses):
     reading = passages.contrasts(cases, {
         (i["id"], i["repeat"]): {"reader": i["outcome"] == ["correct", "correct"]} for i in items
     })
+    types = {}
+    for item in items:
+        task = cases[item["id"]]
+        if task.get("split") in connections.SPLITS and task.get("relationship"):
+            scores = types.setdefault(task["relationship"], {}).setdefault(task["skill"], {"n": 0, "whole": 0})
+            scores["n"] += 1
+            scores["whole"] += item["outcome"] == ["correct", "correct"]
     return {"n": len(items), "values": {k: counts[k] for k in ("correct", "missing", "wrong")},
+            **({"by_relationship": types} if types else {}),
             **({"passages": reading} if reading else {}),
             "whole": whole, "pairs": len(pairs), "both": sum(a[2] and b[2] for a, b in pairs),
             "twin_flags": _twin_counts(cases, pairs), "items": items}

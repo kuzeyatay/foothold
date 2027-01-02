@@ -6,18 +6,21 @@ import math
 import re
 import unicodedata
 
-from . import dataset
+from . import connections, dataset
 
 PAGES = "74f38c5be451deabc0683fdb94edcd19a460e849294ef17412338ca0eda209fe"
 QUESTIONS = "866293c7cffc3f147fbf1ff4ffca89185636be9e48f2654b484b24e604792729"
 PACK = dataset.fingerprint([PAGES, QUESTIONS])
 SPLITS = ("library-dev", "library-validation", "library-test")
 PACKET_SPLITS = ("packet-dev", "packet-validation", "packet-test")
-ALL_SPLITS = SPLITS + PACKET_SPLITS
+LINK_SPLITS = connections.SPLITS
+ALL_SPLITS = SPLITS + PACKET_SPLITS + LINK_SPLITS
 PACKETS = "2c94f160dd232d89a41ac2b05be3bf98936c8ba2f24d404509a64b7ad2dee0c3"
 
 
 def pack_id(split):
+    if split in LINK_SPLITS:
+        return connections.PACK
     if split in PACKET_SPLITS:
         return PACKETS
     if split in SPLITS:
@@ -37,9 +40,15 @@ def _rows(name, digest):
 
 def catalogue(split="library-dev"):
     """Load one collection. The original 1.4 pack keeps its own identity."""
-    packet = pack_id(split) == PACKETS
-    allowed = PACKET_SPLITS if packet else SPLITS
-    pages = (p for r in _rows("packets.jsonl", PACKETS) for p in r["pages"]) if packet else _rows("library.jsonl", PAGES)
+    digest = pack_id(split)
+    if split in LINK_SPLITS + PACKET_SPLITS:
+        link = split in LINK_SPLITS
+        allowed = LINK_SPLITS if link else PACKET_SPLITS
+        assignments = _rows("links.jsonl" if link else "packets.jsonl", digest)
+        pages = (p for row in assignments for p in row["pages"])
+    else:
+        allowed = SPLITS
+        pages = _rows("library.jsonl", PAGES)
     addresses, families = set(), {}
 
     records = {}
@@ -66,14 +75,18 @@ def partition(pages, split):
     """A writer can browse only the documents in this run, with no labels."""
     if split not in ALL_SPLITS:
         raise ValueError("Unknown collection")
+    # Break the source file's five-page groups in unlabelled catalogues.
+    rows = sorted(pages.items()) if split in LINK_SPLITS else pages.items()
     return {k: {f: value for f, value in p.items() if f != "split"}
-            for k, p in pages.items() if p["split"] == split}
+            for k, p in rows if p["split"] == split}
 
 
 def passage(p, *, document=False):
     """A stable page reference. Packet reviewers also verify document links."""
     source = f'[{p["id"]}] {p["title"]}, p. {p["page"]} · {p["heading"]}'
     status = f'{p["channel"]} {p["kind"]}' if p["text"] else "unreadable"
+    if "course" in p:
+        status += f', {p["course"]}'
     if document:
         status += f', {p["document"]}'
     return f'{source} ({status})\n{p["text"]}'
@@ -82,8 +95,11 @@ def passage(p, *, document=False):
 def load(pages):
     if not pages:
         raise ValueError("No source catalogue")
-    packet = next(iter(pages.values()))["split"] in PACKET_SPLITS
-    if packet:
+    split = next(iter(pages.values()))["split"]
+    packet = split in PACKET_SPLITS
+    if split in LINK_SPLITS:
+        cases = connections.load(_rows("links.jsonl", connections.PACK), pages)
+    elif packet:
         assignments = list(_rows("packets.jsonl", PACKETS))
         cases = dataset.validate((r["task"] for r in assignments), splits=PACKET_SPLITS)
         for r in assignments:
@@ -120,7 +136,7 @@ def load(pages):
             if pages[k]["split"] != item["split"] or seen.setdefault(pages[k]["document"], item["split"]) != item["split"]:
                 raise ValueError("Source family shared across splits")
         # These fields may be seen by the reviewer and the source control only.
-        item["checked_sources"] = "\n\n".join(passage(pages[k], document=packet) for k in used)
+        item["checked_sources"] = "\n\n".join(passage(pages[k], document=packet or split in LINK_SPLITS) for k in used)
     return cases
 
 
@@ -139,7 +155,7 @@ class Index:
         self.df = Counter()
         for key, p in pages.items():
             if p["channel"] == channel:
-                counts = Counter(words(" ".join([p["title"], p["heading"], p["text"]])))
+                counts = Counter(words(" ".join([p.get("course", ""), p["title"], p["heading"], p["text"]])))
                 self.terms[key] = counts
                 self.size[key] = sum(counts.values())
                 self.df.update(counts.keys())

@@ -176,14 +176,15 @@ def reading_records(a, cases, repeats):
     # Keep an ordered list of the actual pages available to each writer.
     # The reviewers never see tool names, elapsed times or arm labels.
     def observation(rows, pos):
-        keys = dict.fromkeys(discovery.delivered(rows[pos]))
-        return [library.passage(pages[k], document=a.split in library.PACKET_SPLITS) for k in keys]
+        viewed = discovery.observed_pages(rows[pos], pages, unique=True)
+        include_document = a.split in library.PACKET_SPLITS + library.LINK_SPLITS
+        return [library.passage(p, document=include_document) for p in viewed]
 
     return ({pos: [observation(rows, pos) for rows in records] for pos in slots},
             dataset.digests(records))
 
 
-def comparison(cases, left, right, repeats, ask, readings=None):
+def comparison(cases, left, right, repeats, ask, readings=None, *, check_links=False):
     grades = {}
     slots = review.expected_slots(cases, repeats)
     for reverse in (False, True):
@@ -191,8 +192,8 @@ def comparison(cases, left, right, repeats, ask, readings=None):
             pos = key, rep
             flipped = review.right_first(key, rep) != reverse
             messages = review.compare_messages(cases[key], left[pos], right[pos], flipped,
-                                               readings[pos] if readings else None)
-            parsed, row = ask([key, rep, reverse], messages, lambda s: review.grade(s, flipped))
+                                               readings[pos] if readings else None, check_link=check_links)
+            parsed, row = ask([key, rep, reverse], messages, lambda s: review.grade(s, flipped, check_link=check_links))
             parsed["receipt"] = {k: row[k] for k in ("key", "model", "usage", "elapsed_ms", "tool_calls")}
             grades.setdefault(pos, []).append(parsed)
     decisions = {key: measurement.decision(*values) for key, values in grades.items()}
@@ -272,7 +273,7 @@ def source_jobs(cases, trace, instructions):
     jobs = []
     for k, rep in review.expected_slots(cases, repeats):
         row = rows[k, rep]
-        visible = [pages[i] for i in discovery.delivered(row)]
+        visible = list(discovery.observed_pages(row, pages))
         messages = library.writer_messages(dataset.export_task(cases[k]), instructions, visible)
         jobs.append((k, rep, messages))
     return jobs, repeats, dataset.digests([rows])[0]
@@ -296,7 +297,8 @@ def run(a):
         from .report import render
         save(a.out, render(a, {**book, **curves.load(), **passages.load(),
                                 **library.load(library.catalogue()),
-                                **library.load(library.catalogue("packet-dev"))}))
+                                **library.load(library.catalogue("packet-dev")),
+                                **library.load(library.catalogue("link-dev"))}))
         return
     if a.command == "list":
         print("Foothold", __version__, "pack", dataset.PACK)
@@ -312,7 +314,7 @@ def run(a):
         print("Graph collection", curves.PACK)
         for split in curves.SPLITS:
             print(split, dataset.compact(dataset.inventory(dataset.select(charts, split))))
-        for group in (library.SPLITS, library.PACKET_SPLITS):
+        for group in (library.SPLITS, library.PACKET_SPLITS, library.LINK_SPLITS):
             pages = library.catalogue(group[0])
             shelf = library.load(pages)
             print(f"Source collection {library.pack_id(group[0])} · {len(pages)} pages")
@@ -412,7 +414,8 @@ def run(a):
         print("Writer usage", dataset.compact(counts))
     else:
         if a.command == "compare":
-            result = comparison(cases, left, right, repeats, ask, readings)
+            result = comparison(cases, left, right, repeats, ask, readings,
+                                check_links=a.split in library.LINK_SPLITS)
             result["writer"] = costs
         else:
             result = transfer(cases, jobs, ask)

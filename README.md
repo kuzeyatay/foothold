@@ -25,16 +25,23 @@ Where the reader loses footing (first reading):
 
 ## Compare two systems
 
-[Foothold 1.6](https://github.com/kuzeyatay/foothold/releases/tag/v1.6.0) has **783 synthetic questions** and **293 application checks**. Can the reader use the explanation on a changed problem? Will the reply follow a highlight even when a more dramatic story sits beside it? Compare replies in both presentation orders, inspect missed steps and check token use and latency when supplied.
+[Foothold 1.7](https://github.com/kuzeyatay/foothold/releases/tag/v1.7.0) has **1,295 synthetic questions** and **549 application checks**. Can a reader use the explanation on a changed problem? Can the same system teach a principle, apply it to a different course and stop at one word for a lookup? Compare replies in both presentation orders, inspect missed steps and check token use and latency when supplied.
 
-[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.6.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
+[Download `foothold-suite.pyz`](https://github.com/kuzeyatay/foothold/releases/download/v1.7.0/foothold-suite.pyz) and use Python 3.9 or later. These commands need no account or network connection.
 
 ```sh
 python foothold-suite.pyz list
 python foothold-suite.pyz export --smoke --out questions.jsonl
 ```
 
-The [reading tests](docs/PASSAGES.md) put an idea next to an event, move the selection, then ask for a specific detail. The report shows which questions an answer handled before and after each change. The 64 new application checks use 32 matched problems.
+The [cross-course tests](docs/CONNECTIONS.md) put 512 requests against 640 pages. Finding an idea, naming it and showing how it solves the problem are scored separately. Try the offline search and inspect how often it finds both originals, wanders on lookups or crosses a course boundary.
+
+```sh
+python foothold-suite.pyz search --split link-dev --out links.jsonl
+python foothold-suite.pyz assess links.jsonl --split link-dev --out connections.json
+```
+
+The [reading tests](docs/PASSAGES.md) put an idea next to an event, move the selection, then ask for a specific detail. The report shows which questions an answer handled before and after each change. The 64 application checks use 32 matched problems.
 
 ```sh
 python foothold-suite.pyz export --split passage-dev --out reading.jsonl
@@ -42,7 +49,7 @@ python foothold-suite.pyz export --split passage-dev --out reading.jsonl
 
 The [graph checks](docs/PLOTS.md) compare three requests on the same material. Can a system derive and plot a relationship, explain a puzzling feature, and give just a short answer when asked? Inspect the rendered values and check for unnecessary graphs offline.
 
-The [source collection](docs/SOURCES.md) has 108 questions across 297 invented pages. Search a local and public catalogue, or start with a [selection of documents](docs/SOURCES.md#test-a-selection-of-documents). Find out which missing facts a further read supplied, whether each quotation belongs to the page beside it, and whether a reader can apply the result. [Download the questions and documents without the grading keys](https://github.com/kuzeyatay/foothold/releases/download/v1.6.0/foothold-sources.zip).
+The [open and selected source tests](docs/SOURCES.md) add 108 questions across 297 invented pages. Search a local and public catalogue, or start with a [selection of documents](docs/SOURCES.md#test-a-selection-of-documents). Find out which missing facts a further read supplied, whether each quotation belongs to the page beside it, and whether a reader can apply the result. [Download the questions and documents without the grading keys](https://github.com/kuzeyatay/foothold/releases/download/v1.7.0/foothold-sources.zip).
 
 ```sh
 python foothold-suite.pyz search --split library-dev --out search.jsonl

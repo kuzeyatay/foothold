@@ -4,7 +4,7 @@ import re
 import unicodedata
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import dataset, library, measurement, review
+from . import connections, dataset, library, measurement, review
 
 CITATION = re.compile(r"(?<![\w-])p-[a-f0-9]{12}(?![\w-])")
 QUOTATION = re.compile(r'“([^”\n]+)”|"([^"\n]+)"')
@@ -31,7 +31,7 @@ def load(path, cases, pages):
 
 def validate_event(event, pages):
     if (not isinstance(event, dict) or not {"op", "channel", "query", "ranked", "read"} <= set(event)
-            or set(event) - {"op", "channel", "query", "ranked", "read", "blocked", "failed", "fanout"}
+            or set(event) - {"op", "channel", "query", "ranked", "read", "blocked", "failed", "fanout", "excerpts"}
             or not isinstance(event["channel"], str) or event["channel"] not in library.CHANNELS or event["op"] not in ("search", "auto", "open")):
         raise ValueError("Invalid search event")
     dataset.text(event["query"], "query")
@@ -53,14 +53,46 @@ def validate_event(event, pages):
             raise ValueError("Duplicate page in one list")
     if not set(event["read"]) <= set(event["ranked"]) or any(not pages[k]["text"] for k in event["read"]):
         raise ValueError("Only readable, returned pages may be delivered")
+    # Optional exact excerpts let an integration report what it actually
+    # delivered without handing an unseen continuation to the reviewer.
+    excerpts = event.get("excerpts", {})
+    if not isinstance(excerpts, dict) or not set(excerpts) <= set(event["read"]):
+        raise ValueError("Excerpts must refer to delivered pages")
+    for key, text in excerpts.items():
+        full = pages[key]["text"]
+        if (not isinstance(text, str) or not text.strip() or text not in full
+                or text.strip() == full.strip()):
+            raise ValueError("Expected a nonempty proper verbatim excerpt")
     if (event.get("blocked") or event.get("failed")) and event["ranked"]:
         raise ValueError("A blocked or failed action cannot return evidence")
     if event["op"] == "open" and len(event["ranked"]) > 1:
         raise ValueError("Open returns at most one page")
 
 
+def reading_sequence(row):
+    """A missing excerpt means the complete page. Preserve order and repeats."""
+    return [(k, event.get("excerpts", {}).get(k)) for event in row["events"] for k in event["read"]]
+
+
 def delivered(row):
-    return [k for event in row["events"] for k in event["read"]]
+    return [k for k, _ in reading_sequence(row)]
+
+
+def observed_pages(row, pages, *, unique=False):
+    """Yield the exact body of each delivery. An excerpt never opens its page."""
+    seen = set()
+    for key, excerpt in reading_sequence(row):
+        text = pages[key]["text"] if excerpt is None else excerpt
+        if not unique or (key, text) not in seen:
+            yield dict(pages[key], text=text)
+            seen.add((key, text))
+
+
+def _fragments(row, pages):
+    spans = {}
+    for p in observed_pages(row, pages, unique=True):
+        spans.setdefault(p["id"], []).append(p["text"])
+    return spans
 
 
 def _norm(s):
@@ -174,7 +206,7 @@ def references(answer, pages):
     return explicit, documents, len(invalid)
 
 
-def bound_quotations(answer, read, pages):
+def bound_quotations(answer, read, pages, spans=None):
     """Audit only immediate inline credits. Never guess from a bibliography."""
     bound = missed = 0
     for span in QUOTATION.finditer(answer):
@@ -193,12 +225,13 @@ def bound_quotations(answer, read, pages):
         if len(cited) != 1 and not invalid:
             continue
         bound += 1
-        if invalid or not any(value in _exact(pages[k]["text"]) for k in read & cited):
+        if invalid or not any(value in _exact(t) for k in read & cited
+                              for t in (spans or {}).get(k, [pages[k]["text"]])):
             missed += 1
     return bound, missed
 
 
-def attribution(groups, visible, pages, answer, quote):
+def attribution(groups, visible, pages, answer, quote, fragments=None):
     cited, documents, invalid = references(answer, pages)
     read = set(visible)
     backed = read & cited
@@ -224,7 +257,7 @@ def attribution(groups, visible, pages, answer, quote):
             return False
         for k in support:
             p = pages[k]
-            if s in _exact(p["text"]):
+            if any(s in _exact(t) for t in (fragments or {}).get(k, [p["text"]])):
                 return True
             # Titles and section names can occur in credits. They do not
             # establish a sentence from the body of the requested original.
@@ -237,10 +270,11 @@ def attribution(groups, visible, pages, answer, quote):
     # A sentence from a cited, delivered original is required, not a name
     # or a phrase in the prompt. Preserve wording, case and internal punctuation.
     needed = [k for group in groups for k in group if k in backed]
-    full = any(_exact(sent).rstrip(".!?") in span and span in _exact(pages[k]["text"]) and not invalid
+    full = any(_exact(sent).rstrip(".!?") in span and not invalid
+               and any(span in _exact(t) for t in (fragments or {}).get(k, [pages[k]["text"]]))
                for k in needed for sent in re.split(r"(?<=[.!?])\s+", pages[k]["text"])
                for span in supported if len(sent.split()) >= 3)
-    bound, mismatches = bound_quotations(answer, read, pages)
+    bound, mismatches = bound_quotations(answer, read, pages, fragments)
     return {"bound_quotes": bound, "misattributed_quotes": mismatches,
             "citations": len(cited) + invalid, "unread_citations": len(cited - read) + invalid,
             "documents_cited": len(cited_docs), "unread_documents": len(cited_docs - available),
@@ -268,7 +302,8 @@ def follow_through(events, groups, selection):
                 extra += 1
                 repeated += key in seen
             seen.add(key)
-            covered.update(i for i, group in enumerate(groups) if key in group)
+            if key not in event.get("excerpts", {}):
+                covered.update(i for i, group in enumerate(groups) if key in group)
         if not prefix and len(covered) > before:
             productive += 1
             gains += len(covered) - before
@@ -301,8 +336,11 @@ def assess(row, c, pages, budget, answer=None):
     visible = delivered(row)
     seen = set()
     units = waste = duplicate = 0
+    partial = partial_units = 0
+    delivered_keys = set()
+    fragments = set()
     links = set()
-    within = []
+    within, initial = [], set()
     related_seen = set()
     # Attribute each link once, to the first delivered original. Local
     # and public records from the same invocation share a call number.
@@ -318,8 +356,24 @@ def assess(row, c, pages, budget, answer=None):
             method = ("auto" if initial else "fanout" if v.get("fanout") else
                       "direct" if "fanout" in v else "unknown")
             for key in v["read"]:
-                yield key, method
-    for k, method in deliveries():
+                yield key, method, v.get("excerpts", {}).get(key)
+    for k, method, clipped in deliveries():
+        # Page budgets are fixed corpus units. Charge the whole page as
+        # an upper bound but never award full coverage for a fragment.
+        delivered_keys.add(k)
+        if clipped is not None:
+            partial += 1
+            units += pages[k]["tokens"]
+            partial_units += pages[k]["tokens"]
+            repeated = k in seen or (k, clipped) in fragments
+            fragments.add((k, clipped))
+            if repeated:
+                duplicate += pages[k]["tokens"]
+            if repeated or (k not in e["related"] and not any(k in group for group in groups)):
+                waste += pages[k]["tokens"]
+            continue
+        if method == "auto":
+            initial.add(k)
         cost = pages[k]["tokens"]
         units += cost
         if k in seen:
@@ -340,7 +394,8 @@ def assess(row, c, pages, budget, answer=None):
     paths = []
     for rank, group in zip(first, groups):
         state = ("in_budget" if set(group).intersection(within) else
-                 "over_budget" if seen.intersection(group) else "unread" if rank else "absent")
+                 "over_budget" if seen.intersection(group) else
+                 "partial" if delivered_keys.intersection(group) else "unread" if rank else "absent")
         paths.append({"rank": rank or None, "state": state, "alternatives": list(group)})
     # No-search and unavailable-source controls are separate from evidence recall.
     correct_route = not off_limits and not leaked and (
@@ -358,6 +413,7 @@ def assess(row, c, pages, budget, answer=None):
         "hits_at_1": first.count(1), "hits_at_3": sum(0 < i <= 3 for i in first),
         "hits_at_5": sum(0 < i <= 5 for i in first),
         "rr": 1 / min(filter(bool, first)) if any(first) else 0 if first else None,
+        "partial_reads": partial, "partial_page_units": partial_units,
         "source_tokens": units, "over_budget": units > budget, "off_target_tokens": waste,
         "duplicate_tokens": duplicate, "cards_read": sum(pages[k]["kind"] == "card" for k in visible),
         "public_calls": len(public), "local_calls": len(local), "actions": len(active),
@@ -369,9 +425,18 @@ def assess(row, c, pages, budget, answer=None):
         "exposed_queries": len(leaked), "boundary_violation": off_limits, "scope_fit": correct_route,
         "elapsed_ms": row.get("elapsed_ms"),
     }
+    if c.get("split") in connections.SPLITS:
+        cross = connections.assess(c, pages, ranked, seen, within, initial, exposed=delivered_keys)
+        if cross["scope_breach"]:
+            outcome.update(scope_fit=False, boundary_violation=True)
+        if answer is not None:
+            cited, _, _ = references(answer, pages)
+            cross["peer_cited"] = (c["link_page"] in cited & delivered_keys
+                                   if cross["peer_read"] is not None else None)
+        outcome["connections"] = cross
     outcome.update(follow_through(events, groups, c.get("selection")))
     if answer is not None:
-        outcome.update(attribution(groups, visible, pages, answer, e["quote"]))
+        outcome.update(attribution(groups, visible, pages, answer, e["quote"], _fragments(row, pages)))
     return outcome
 
 
@@ -390,8 +455,12 @@ def summary(items):
     result = {"n": len(items), **{k: total(k) for k in sums},
               "complete_in_budget": check("complete_in_budget"), "scope_fit": check("scope_fit"),
               "latency_ms": measurement.distribution([r["elapsed_ms"] for r in items])}
+    for key in ("partial_reads", "partial_page_units"):
+        result[key] = sum(r.get(key, 0) for r in items)
     result["added_evidence"] = {k: total(k) for k in (
         "additional_reads", "repeated_reads", "links_added", "events_adding_support")}
+    if items and "connections" in items[0]:
+        result["connections"] = connections.aggregate([row["connections"] for row in items])
     if items and "selection_gaps" in items[0]:
         result["selection"] = {k: total(k) for k in (
             "selected_read", "outside_selection", "selection_gaps", "selection_gaps_filled")}
@@ -404,7 +473,7 @@ def summary(items):
         "fanout_calls": total("fanout_calls"), "untagged_actions": total("untagged_actions"),
     }
     result["links"] = {s: sum(link["state"] == s for r in items for link in r["links"])
-                       for s in ("absent", "unread", "over_budget", "in_budget")}
+                       for s in ("absent", "unread", "partial", "over_budget", "in_budget")}
     rr = [r["rr"] for r in items if r["rr"] is not None]
     result["mrr"] = sum(rr) / len(rr) if rr else None
     for k in (1, 3, 5):
@@ -425,6 +494,13 @@ def score(cases, records, pages, budget, answers=None):
         raise ValueError("Supply exactly one answer per trace")
     items = [assess(records[k, r], cases[k], pages, budget, answers[k, r]["text"] if answers is not None else None)
              for k, r in review.expected_slots(cases, repeats)]
-    return {"budget": budget, "repeats": repeats, "all": summary(items),
-            "by_route": {k: summary([x for x in items if x["route"] == k])
-                         for k in sorted({x["route"] for x in items})}, "items": items}
+    result = {"budget": budget, "repeats": repeats, "all": summary(items),
+              "by_route": {k: summary([x for x in items if x["route"] == k])
+                           for k in sorted({x["route"] for x in items})}, "items": items}
+    if "connections" in result["all"]:
+        result["by_request"] = {mode: summary([x for x in items if x["connections"]["mode"] == mode])
+                                for mode in connections.MODES if any(x["connections"]["mode"] == mode for x in items)}
+        result["by_relationship"] = {
+            label: summary([x for x in items if x["connections"]["relationship"] == label])
+            for label in sorted({x["connections"]["relationship"] for x in items})}
+    return result

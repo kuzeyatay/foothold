@@ -49,6 +49,7 @@ class DistributionTests(unittest.TestCase):
                 "foothold/curves.py", "foothold/curves.jsonl",
                 "foothold/passages.py", "foothold/passages.jsonl", "docs/PASSAGES.md",
                 "foothold/packets.jsonl", "foothold/library.py", "foothold/library.jsonl", "foothold/discovery.py", "foothold/discovery.jsonl",
+                "foothold/connections.py", "foothold/links.jsonl", "docs/CONNECTIONS.md",
             })
         self.assertIn(__version__, self.command(app, "--version"))
         self.assertIn(dataset.PACK, self.command(app, "list"))
@@ -107,7 +108,7 @@ class DistributionTests(unittest.TestCase):
         data = self.work / "inputs.zip"
         self.command(ROOT / "scripts" / "package_suite.py", runner, "--sources", data)
         with zipfile.ZipFile(data) as bundle:
-            self.assertEqual(len(bundle.namelist()), 21)
+            self.assertEqual(len(bundle.namelist()), 30)
             for split in library.ALL_SPLITS:
                 if split in library.PACKET_SPLITS:
                     selection = bundle.read(split + "/selection.jsonl").decode("utf8")
@@ -121,8 +122,33 @@ class DistributionTests(unittest.TestCase):
                     self.assertEqual(pages, self.command(runner, "catalog", "--split", split,
                                                        "--channel", channel).replace("\r\n", "\n"))
                     for line in pages.splitlines():
-                        self.assertEqual(set(json.loads(line)), {"id", "document", "title", "kind", "channel",
-                                                                 "page", "heading", "text", "tokens"})
+                        fields = {"id", "document", "title", "kind", "channel", "page", "heading", "text", "tokens"}
+                        if split in library.LINK_SPLITS:
+                            fields.add("course")
+                        self.assertEqual(set(json.loads(line)), fields)
+
+    def test_cross_course_workflow_without_an_account(self):
+        app = self.work / "links.pyz"
+        self.command(ROOT / "scripts" / "package_suite.py", app)
+        for split, count in zip(library.LINK_SPLITS, [128, 128, 256]):
+            with self.subTest(split=split):
+                tasks = self.command(app, "export", "--split", split)
+                keys = [json.loads(line)["id"] for line in tasks.splitlines()]
+                self.assertEqual(len(keys), count)
+                trace = self.work / (split + "-search.jsonl")
+                self.command(app, "search", "--split", split, "--out", trace)
+                self.assertEqual([json.loads(s)["id"] for s in trace.read_text("utf8").splitlines()], keys)
+                report = json.loads(self.command(app, "assess", trace, "--split", split))
+                self.assertEqual(report["manifest"]["pack"], library.pack_id(split))
+                self.assertEqual(set(report["by_request"]), {"implicit", "requested", "restricted", "lookup"})
+                self.assertEqual(report["all"]["required"], count * 5 // 4)
+                self.assertEqual(report["all"]["required"], sum(report["all"]["links"].values()))
+                self.assertEqual(report["by_request"]["requested"]["connections"]["pair_in_budget"]["n"],
+                                 count // 4)
+                out = self.work / (split + "-output.jsonl")
+                plan = self.command(app, "write", "--split", split, "--trace", trace, "--out", out)
+                self.assertIn("Offline plan", plan)
+                self.assertFalse(out.exists())
 
     def test_source_workflow_in_isolated_application(self):
         app = self.work / "sources.pyz"

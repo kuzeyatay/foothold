@@ -1,7 +1,7 @@
 """Offline, script-free report. Recheck case membership and recompute summaries."""
 from html import escape
 
-from . import curves, dataset, measurement, passages, review
+from . import connections, curves, dataset, measurement, passages, review
 from .style import CSS
 
 NAMES = {"left": "Baseline", "right": "Candidate", "tie": "Tie", "split": "Disagreement",
@@ -64,6 +64,7 @@ def probes(paths, cases, m):
     relevant = {k: v for k, v in cases.items() if "probe" in v}
     found, rows, settings, twins = {}, [], set(), []
     adjacent = []
+    comparisons = {}
     for i, path in enumerate(paths):
         if not path:
             continue
@@ -78,6 +79,9 @@ def probes(paths, cases, m):
         replies = {k: review.responses(dataset.compact(v["response"])) for k, v in items.items()}
         values = measurement.transfer(relevant, replies)
         found[name] = replies
+        for kind, modes in values.get("by_relationship", {}).items():
+            for mode, count in modes.items():
+                comparisons.setdefault((kind, mode), {})[name] = f'{count["whole"]}/{count["n"]}'
         for contrast in values.get("passages", ()):
             counts = contrast["reader"]
             adjacent.append([NAMES[name], contrast["pairs"], counts["first"], counts["second"],
@@ -110,6 +114,14 @@ def probes(paths, cases, m):
         note += ('<p class="muted">The second row counts problems solved with the source and missed '
                  'without help. A reader can guess or supply a missing step. These controls describe '
                  'this run, and results can change with the reader.</p>')
+    if comparisons:
+        note += ('<h3>Which ideas could the reader use?</h3>'
+                 '<p>Open and requested answers face different changed problems. Compare systems '
+                 'within the same row. A pass requires both results.</p>' +
+                 table("Changed problem by relationship",
+                       ["Relationship", "Request", *[NAMES[s] for s in found]],
+                       [[kind, mode, *[results[s] for s in found]]
+                        for (kind, mode), results in sorted(comparisons.items())]))
     if adjacent:
         note += ('<h3>Could the reader still apply the idea?</h3>'
                  '<p>Each pair uses the same changed problem. Only the paragraph beside the highlight changes. '
@@ -145,6 +157,49 @@ def terminology_table(scores):
             'change the grades.</p>'
             + table("First use", ["Version", "Checks", "Together", "Separate", "Short only",
                                   "Full only", "Neither"], rows))
+
+
+def connection_table(scores):
+    if not scores.get("connection_use"):
+        return ""
+    rows = []
+    for mode, sides in scores["connection_use"].items():
+        for side in SIDES:
+            counts = sides[side]
+            rows.append([mode, NAMES[side], *[counts[k] for k in
+                         (*connections.USE, "split", "pass_with_application")]])
+    joint = scores.get("adaptation")
+    panel = ""
+    if joint and joint["n"]:
+        combined = [[NAMES[s], joint["n"], *[joint[s][k] for k in
+                     ("requested", "both_controls", "both_together", "all_four")]] for s in SIDES]
+        panel = (table("Did the answer change with the question?",
+                       ["System", "Complete sets", "Applied on request", "Both controls",
+                        "Both together", "All four"], combined) +
+                 '<p>Each set uses one topic and one attempt. The requested comparison must work. '
+                 'The local-only and single-fact answers must pass without a cross-course comparison. '
+                 '“Both together” requires those three successes on the same topic. “All four” also '
+                 'requires the open answer to pass, with or without a connection. All counts require '
+                 'all five marks on the relevant answers. Incomplete sets are excluded.</p>')
+    if scores.get("by_relationship"):
+        checks = []
+        for relation, modes in sorted(scores["by_relationship"].items()):
+            for mode, score in modes.items():
+                checks.append([relation, mode, score["n"], score["left"]["all"], score["right"]["all"],
+                               score["left"]["bridge"], score["right"]["bridge"],
+                               *[score["verdicts"][key] for key in ("right", "left", "tie", "split")]])
+        panel += (table("Where did the explanation improve?",
+                        ["Relationship", "Request", "Pairs", "Base full", "New full", "Base link",
+                         "New link", "Wins", "Losses", "Ties", "Split"], checks) +
+                  '<p>Link counts the reasoning that makes the answer follow. A direct answer can '
+                  'earn it without teaching another topic. Wins require agreement in both orders.</p>')
+    return (panel + table("How did each answer use the other course?",
+                  ["Request", "System", "None", "Mention", "Applied", "Wrong",
+                   "Disagreement", "Applied and passed"], rows) +
+            '<p>A mention names a connection. An application shows how it works here. '
+            'Both reviews must agree on the category. The last column also requires all five marks. '
+            'An open question can merit full marks without a comparison. A correct comparison can '
+            'still be a detour. These judgments cannot tell which source caused an answer.</p>')
 
 
 def working_table(scores):
@@ -301,7 +356,7 @@ def paragraph(title, text):
 
 def paired_evidence(cases, decisions, traces, details, evidence):
     """Separate changed reading from changed answers on the same reading."""
-    from .discovery import delivered
+    from .discovery import reading_sequence
     groups = {}
     for pos, choice in decisions.items():
         a, b = [details[s][pos][0] for s in SIDES]
@@ -310,7 +365,7 @@ def paired_evidence(cases, decisions, traces, details, evidence):
         # Count the pages actually sent, including later deliveries. Each
         # answer depends on all of them, even after the measurement budget.
         full = (a["read"] == a["required"], b["read"] == b["required"])
-        if delivered(traces[0][pos]) == delivered(traces[1][pos]):
+        if reading_sequence(traces[0][pos]) == reading_sequence(traces[1][pos]):
             key = "Same pages, complete" if full[0] else "Same pages, incomplete"
         else:
             key = {(True, True): "Different, both complete", (True, False): "Baseline alone complete",
@@ -356,13 +411,14 @@ def source_report(args, cases, files, manifest, decisions, evidence=None):
         details[side] = {}
         for row in result["items"]:
             pos = row["id"], row["repeat"]
-            seen = [library.passage(pages[k], document=manifest["split"] in library.PACKET_SPLITS)
-                    for k in discovery.delivered(rows[pos])]
+            seen = [library.passage(p, document=manifest["split"] in library.PACKET_SPLITS + library.LINK_SPLITS)
+                    for p in discovery.observed_pages(rows[pos], pages)]
             missing = []
             for item in row["links"]:
                 if item["state"] == "in_budget":
                     continue
                 status = {"absent": "Outside search results", "unread": "Found but never read",
+                          "partial": "Only an excerpt reached the writer",
                           "over_budget": "Read after budget ran out"}[item["state"]]
                 missing.append(status + "\n" + "\n  or\n".join(
                     library.passage(pages[k]) for k in item["alternatives"]))
@@ -370,7 +426,11 @@ def source_report(args, cases, files, manifest, decisions, evidence=None):
     out = ['<h2>Did the system find the right sources?</h2>',
            f'<p>The first {fmt(budget)} passage tokens count toward coverage. Each required link is a '
            'fact or step supported by one of the accepted originals. Search listings count for rank. '
-           'Only text the writer received counts as read. Repeated passages spend the budget again.</p>']
+           'Coverage requires a complete page. Repeated passages spend the budget again.</p>']
+    if any(m["partial_reads"] for m in reports.values()):
+        out.append('<p>Each excerpt costs a full page against this fixed retrieval budget. '
+                   'This upper bound is separate from actual model usage. '
+                   'The reading record shows only what reached each writer. Grading references stay separate.</p>')
     if "traces" not in manifest:
         out.append('<p class="warn">The reviewers did not see these traces. The report checks them separately.</p>')
     rows = []
@@ -380,8 +440,8 @@ def source_report(args, cases, files, manifest, decisions, evidence=None):
     out.append(table("Retrieval", ["System", "Links", "Top 1", "Top 3", "Top 5", "Read", "In budget",
                                    "All in budget", "Tasks with links"], rows))
     out.append(table("Where did evidence go missing?", ["System", "Missing from results",
-                      "Found but unread", "Delivered late", "Within budget"],
-                     [[NAMES[s], *[m["links"][k] for k in ("absent", "unread", "over_budget", "in_budget")]]
+                      "Found but unread", "Excerpt only", "Delivered late", "Within budget"],
+                     [[NAMES[s], *[m["links"][k] for k in ("absent", "unread", "partial", "over_budget", "in_budget")]]
                       for s, m in reports.items()]))
     rows = []
     for side, m in reports.items():
@@ -402,6 +462,22 @@ def source_report(args, cases, files, manifest, decisions, evidence=None):
                       for s, m in reports.items()]))
     out.append('<p>A new link requires a delivered original that fills a missing part of the question. '
                'This table includes late reads. An extra read can also serve to verify a fact.</p>')
+    if all("connections" in m for m in reports.values()):
+        rows = []
+        for side, m in reports.items():
+            c = m["connections"]
+            counts = [f'{c[k]["yes"]}/{c[k]["n"]}' if c[k]["n"] else "—"
+                      for k in ("peer_first", "peer_read", "pair_initial", "pair_in_budget",
+                                   "lookup_detour", "unrequested_contrast")]
+            rows.append([NAMES[side], *counts, c["scope_breach"]])
+        out.append(table("Did the right connection reach the writer?",
+                         ["System", "First other result", "Other page read", "Both initially",
+                          "Both within budget", "Lookup detours", "Other course on local task",
+                          "Scope violations"], rows))
+        out.append('<p>Eligible pairs include explicit comparisons and open questions with a useful '
+                   'second course. Open questions with colliding names or conventions have no designated '
+                   'second source. A detour counts any outside page received on these or a lookup. '
+                   'A restricted search crosses the boundary even if it returns only a title.</p>')
     if all("selection" in m for m in reports.values()):
         out.append(table("Selected documents", ["System", "Selected pages read", "Other pages read",
                                                 "Missing links in selection", "Found elsewhere"],
@@ -449,7 +525,7 @@ def source_report(args, cases, files, manifest, decisions, evidence=None):
     if paired:
         out.append('<h3>Did better access lead to a better explanation?</h3>'
                    '<p>Here completeness includes late reads. Same pages requires the same sequence, '
-                   'including repeats. Wording, tools and other context may still differ. Each gain '
+                   'including exact excerpts and repeats. Wording, tools and other context may still differ. Each gain '
                    'is a candidate pass following a baseline miss. A loss is the reverse. '
                    'The reader needs both parts of the changed problem. These comparisons describe '
                    'associations and cannot establish a cause.</p>')
@@ -489,6 +565,8 @@ def detail(pos, c, r, answers, transfers, sources=None):
     for s in SIDES:
         missed = [t for k, t in zip(review.DIMENSIONS, LABELS) if not r[s][k]]
         out.append(f'<div><h3>{NAMES[s]}</h3>')
+        if "connection" in r["orders"][0]:
+            out.append(paragraph("Cross-course comparison", connections.classify(r["orders"])[s]))
         if missed:
             out.append('<p class="warn">Check ' + ", ".join(missed) + "</p>")
         else:
@@ -651,7 +729,7 @@ def render(args, book):
                 table("Full passes", ["Skill", "Pairs", "Baseline", "Candidate"],
                       [[s, v["n"], v["left"]["all"], v["right"]["all"]]
                        for s, v in scores["by_skill"].items()]), "</div>",
-                working_table(scores), sources, plot_report(args, cases, files, m, items),
+                working_table(scores), sources, connection_table(scores), plot_report(args, cases, files, m, items),
                 terminology_table(terms),
                 passage_table(scores), contrast_table(scores["matched"]), stability(scores["stability"]), applications,
                 agreement(cases, items, evidence), reading_length(items, files),

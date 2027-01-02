@@ -2,6 +2,26 @@
 
 An answer can give the right equation and leave a reader unable to build it again. Another can teach a subject well when the reader just wanted the order of three chapters. Foothold checks both failures. [Run the suite](SUITE.md) to compare systems. The checks below describe the scope of the measurements.
 
+## Can the system use an idea from a different course?
+
+The [cross-course checks](CONNECTIONS.md) separate finding a related page, applying its reasoning and knowing when to stay within the question. A shallow match can be especially misleading when two courses use a familiar symbol for different quantities. The tests ask for a correspondence and its consequence when the reader wants a connection. They allow a complete local explanation when that is sufficient.
+
+[Gentner’s structure-mapping account](https://groups.psych.northwestern.edu/gentner/papers/Gentner83.2b.pdf) distinguishes a shared relationship from a shared surface feature. In an experiment with novice negotiators, people who compared cases did better on transfer than those who studied the cases separately. [Gentner, Loewenstein and Thompson](https://groups.psych.northwestern.edu/gentner/papers/GentnerLoewensteinThompson03.pdf) varied the support given for making a comparison. That finding motivates checking what the user could do with a connection. The model-reader result here is a proxy. It cannot establish how a particular student would learn.
+
+The calculation tests recompute the intended results from the synthetic facts or check the expected categories. This catches arithmetic and answer-key errors. It cannot establish that the reader needs the answer or that the judge rewards the right wording. Look for success with the empty control, failures with the original sources and differences between the two presentation orders.
+
+### Reproduce a retrieval failure offline
+
+Run the [cross-course search commands](CONNECTIONS.md#run-an-offline-check) in 1.7.0 with the default budget of 128 passage tokens. The bundled search ranks by words and ignores the instruction to stay in one course. The open and restricted columns measure the same required home passage. The requested column needs both originals. The last two columns are failures of selectivity.
+
+| Split | Tasks per request type | Open covered | Requested covered | Restricted covered | Lookup covered | Restricted with outside result | Lookup with outside read |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Development | 32 | 32 | 19 | 32 | 32 | 32 | 26 |
+| Validation | 32 | 32 | 20 | 32 | 31 | 32 | 32 |
+| Test | 64 | 63 | 47 | 63 | 62 | 64 | 63 |
+
+On the test split, 63 of the 64 restricted tasks received every required page in budget. All 64 also returned a result from outside the permitted course. Optimizing recall alone would hide that failure. These counts come from a deterministic search run without a writer or a reviewer. They make no claim about the quality of a generated answer.
+
 ## Can the answer follow a highlight?
 
 The [reading collection](PASSAGES.md) separates three changes. A story appears beside a selected claim. The selection moves to the story. A separate request asks for a specific detail while the original claim is still selected. For each change the report shows gains and losses on matched tasks. A reply can accurately paraphrase a dramatic event and leave the selected mechanism unexplained.
